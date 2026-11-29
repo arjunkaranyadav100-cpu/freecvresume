@@ -5895,12 +5895,11 @@ syncNotesFromSupabase();
     document.getElementById("noteDetailStats").textContent=stats || "Study material listed on FreeCV Marketplace";
     document.getElementById("noteDetailDescription").textContent=desc;
     var action=document.getElementById("noteDetailPrimaryAction");
-    action.disabled=price>0;
-    action.textContent=price>0 ? "Secure checkout coming in next phase" : "Read online";
-    action.className="flex-1 rounded-xl text-white font-extrabold text-sm px-4 py-3 "+(price>0 ? "bg-slate-400 cursor-not-allowed" : "bg-indigo-600 hover:bg-indigo-700");
+    action.disabled=false;
+    action.textContent=price>0 ? "View sample & buy securely" : "Read online";
+    action.className="flex-1 rounded-xl text-white font-extrabold text-sm px-4 py-3 "+(price>0 ? "bg-emerald-600 hover:bg-emerald-700" : "bg-indigo-600 hover:bg-indigo-700");
     var noteId=card.getAttribute("data-note-id") || "";
     action.onclick=function(){
-      if(price>0) return;
       window.closeNoteDetailModal();
       if(!noteId){ window.alert("This note is missing its unique ID. Please refresh and try again."); return; }
       if(noteId.indexOf("custom-note")===0){
