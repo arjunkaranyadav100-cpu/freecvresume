@@ -29,18 +29,16 @@ module.exports = async function handler(req, res) {
     const note = await getPaidNote(noteId);
     if (!note) return json(res, 404, { error: "Study note not found." });
 
-    // Server-side moderation replaces browser writes blocked by the secure RLS policy.
-    // Keep this action on the existing route so Vercel Hobby stays within 12 functions.
+    // Secure moderation lives on this existing route so Vercel Hobby stays at 12 functions.
     if (action === "moderate") {
       const status = String(body.status || "");
       const reason = String(body.reason || "").trim().slice(0, 1000);
       if (!["pending", "approved", "rejected"].includes(status)) {
         return json(res, 400, { error: "Invalid moderation status." });
       }
-      if (status === "rejected" && !reason) {
-        return json(res, 400, { error: "A rejection reason is required." });
-      }
-      const updatedRows = await supabaseAdmin("study_notes?id=eq." + encodeURIComponent(noteId), {
+      if (status === "rejected" && !reason) return json(res, 400, { error: "A rejection reason is required." });
+
+      const rows = await supabaseAdmin("study_notes?id=eq." + encodeURIComponent(noteId), {
         method: "PATCH",
         headers: { Prefer: "return=representation" },
         body: JSON.stringify({
@@ -50,16 +48,14 @@ module.exports = async function handler(req, res) {
           moderated_by: auth.user.id
         })
       });
-      if (!Array.isArray(updatedRows) || !updatedRows.length) {
-        throw new Error("The moderation status was not saved.");
-      }
+      if (!Array.isArray(rows) || !rows.length) throw new Error("The moderation status was not saved.");
 
-      const updatedNote = updatedRows[0];
+      const updatedNote = rows[0];
       let checkoutReady = false;
       let needsPdf = false;
       if (Number(updatedNote.price) > 0) {
-        const productResult = await setPaidProductState(updatedNote, status === "approved");
-        checkoutReady = productResult.ready;
+        const product = await setPaidProductState(updatedNote, status === "approved");
+        checkoutReady = product.ready;
         needsPdf = status === "approved" && !checkoutReady;
       }
       return json(res, 200, {
@@ -71,19 +67,13 @@ module.exports = async function handler(req, res) {
     }
 
     if (action !== "publish") return json(res, 400, { error: "Unsupported admin action." });
-    if (note.moderation_status !== "approved") {
-      return json(res, 409, { error: "Approve the note before publishing it for paid checkout." });
-    }
+    if (note.moderation_status !== "approved") return json(res, 409, { error: "Approve the note before publishing it for paid checkout." });
     if (Number(note.price) <= 0) return json(res, 400, { error: "This note is not a paid note." });
-    const productResult = await setPaidProductState(note, true);
-    if (!productResult.ready) {
+    const product = await setPaidProductState(note, true);
+    if (!product.ready) {
       return json(res, 409, { error: "The original PDF is not verified in private storage. Attach the PDF before publishing checkout." });
     }
-    return json(res, 200, {
-      published: true,
-      pdf_signature_verified: true,
-      product: productResult.product
-    });
+    return json(res, 200, { published: true, pdf_signature_verified: true, product: product.product });
   } catch (error) {
     console.error("paid product/admin action:", error.message);
     return json(res, 503, { error: error.message || "Could not securely update this paid note." });
