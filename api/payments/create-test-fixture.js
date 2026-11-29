@@ -1,5 +1,5 @@
 const crypto = require("crypto");
-const { json, env, getBearer, supabaseUser, supabaseAdmin } = require("../_lib/razorpay");
+const { json, env, getBearer, supabaseUser, supabaseAdmin, supabaseServiceKey } = require("../_lib/razorpay");
 
 const TEST_PDF_BASE64 = "JVBERi0xLjQKJeLjz9MKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyAvUGFnZXMgMiAwIFIgPj4KZW5kb2JqCjIgMCBvYmoKPDwgL1R5cGUgL1BhZ2VzIC9LaWRzIFszIDAgUl0gL0NvdW50IDEgPj4KZW5kb2JqCjMgMCBvYmoKPDwgL1R5cGUgL1BhZ2UgL1BhcmVudCAyIDAgUiAvTWVkaWFCb3ggWzAgMCA1OTUgODQyXSAvUmVzb3VyY2VzIDw8IC9Gb250IDw8IC9GMSA0IDAgUiAvRjIgNSAwIFIgPj4gPj4gL0NvbnRlbnRzIDYgMCBSID4+CmVuZG9iago0IDAgb2JqCjw8IC9UeXBlIC9Gb250IC9TdWJ0eXBlIC9UeXBlMSAvQmFzZUZvbnQgL0hlbHZldGljYSA+PgplbmRvYmoKNSAwIG9iago8PCAvVHlwZSAvRm9udCAvU3VidHlwZSAvVHlwZTEgL0Jhc2VGb250IC9IZWx2ZXRpY2EtQm9sZCA+PgplbmRvYmoKNiAwIG9iago8PCAvTGVuZ3RoIDcwNSA+PgpzdHJlYW0KQlQKL0YyIDIwIFRmCjYwIDc2MCBUZAooRnJlZUNWUmVzdW1lIFRlc3QgTm90ZSkgVGoKMCAtMzYgVGQKL0YyIDE0IFRmCihSYXpvcnBheSBUZXN0IE1vZGUgLSBJTlIgMS4wMCkgVGoKMCAtMzYgVGQKL0YxIDExIFRmCihUaGlzIGlzIGEgdGVtcG9yYXJ5LCBub24tY29tbWVyY2lhbCB0ZXN0IGRvY3VtZW50LikgVGoKMCAtMjAgVGQKKEl0IHZlcmlmaWVzIHByaXZhdGUgUERGIGRlbGl2ZXJ5IG9uIHRoZSBQcmV2aWV3IGRlcGxveW1lbnQgb25seS4pIFRqCjAgLTIwIFRkCihObyBzdHVkeSBtYXRlcmlhbCBvciBjb3B5cmlnaHRlZCBjb250ZW50IGlzIGluY2x1ZGVkLikgVGoKMCAtMzYgVGQKL0YyIDEyIFRmCihUZXN0IGNoZWNrczopIFRqCjAgLTI0IFRkCi9GMSAxMSBUZgooMS4gVGVzdCBNb2RlIG9yZGVyIGNyZWF0aW9uIGFuZCBjYXB0dXJlIHZlcmlmaWNhdGlvbi4pIFRqCjAgLTIwIFRkCigyLiBwYXltZW50LmNhcHR1cmVkIHdlYmhvb2sgYW5kIGVudGl0bGVtZW50IGdyYW50LikgVGoKMCAtMjAgVGQKKDMuIHBheW1lbnQuZmFpbGVkIHdlYmhvb2sgYW5kIGZhaWxlZCBvcmRlciBoYW5kbGluZy4pIFRqCjAgLTMyIFRkCihUaGlzIG5vdGUgbXVzdCBuZXZlciBiZSBwdWJsaXNoZWQgdG8gUHJvZHVjdGlvbi4pIFRqCjAgLTIwIFRkCihSZW1vdmUgdGhpcyBmaXh0dXJlIGFuZCBpdHMgcmVjb3JkcyBhZnRlciB0ZXN0aW5nLikgVGoKRVQKZW5kc3RyZWFtCmVuZG9iagp4cmVmCjAgNwowMDAwMDAwMDAwIDY1NTM1IGYgCjAwMDAwMDAwMTUgMDAwMDAgbiAKMDAwMDAwMDA2NCAwMDAwMCBuIAowMDAwMDAwMTIxIDAwMDAwIG4gCjAwMDAwMDAyNTcgMDAwMDAgbiAKMDAwMDAwMDMyNyAwMDAwMCBuIAowMDAwMDAwNDAyIDAwMDAwIG4gCnRyYWlsZXIKPDwgL1NpemUgNyAvUm9vdCAxIDAgUiA+PgpzdGFydHhyZWYKMTE1NwolJUVPRgo=";
 
@@ -24,7 +24,7 @@ module.exports = async function handler(req, res) {
     if (!keyId.startsWith("rzp_test_")) return json(res, 409, { error: "Preview is not using a Razorpay Test Mode key. No fixture was created." });
     env("RAZORPAY_KEY_SECRET");
     env("RAZORPAY_WEBHOOK_SECRET");
-    const serviceKey = env("SUPABASE_SERVICE_ROLE_KEY");
+    const serviceKey = supabaseServiceKey();
     const supabaseUrl = env("SUPABASE_URL");
     const tag = crypto.randomBytes(7).toString("hex");
     noteId = "custom-note-fcvtest-" + tag;
@@ -137,7 +137,7 @@ module.exports = async function handler(req, res) {
       if (storagePath) {
         await fetch(env("SUPABASE_URL") + "/storage/v1/object/paid-notes-private/" + storagePath.split("/").map(encodeURIComponent).join("/"), {
           method: "DELETE",
-          headers: { apikey: env("SUPABASE_SERVICE_ROLE_KEY"), Authorization: "Bearer " + env("SUPABASE_SERVICE_ROLE_KEY") }
+          headers: { apikey: supabaseServiceKey(), Authorization: "Bearer " + supabaseServiceKey() }
         });
       }
       if (buyerId) {
