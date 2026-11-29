@@ -15,9 +15,9 @@ module.exports = async function handler(req, res) {
   // Safe read-only diagnostics; exposes configuration status only, never credential values.
   if (req.method === "GET" && String((req.query || {}).diagnostics || "") === "1") {
     const environment = process.env.VERCEL_ENV || "unknown";
-    const keyId = process.env.RAZORPAY_KEY_ID || "";
+    const keyId = String(process.env.RAZORPAY_KEY_ID || "").trim();
     const expectedPrefix = environment === "production" ? "rzp_live_" : environment === "preview" ? "rzp_test_" : "";
-    const serviceRole = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
+    const serviceRole = String(process.env.SUPABASE_SERVICE_ROLE_KEY || "").trim();
     const serviceRoleClaim = tokenRole(serviceRole);
     const serviceRoleFormat = serviceRole.startsWith("sb_secret_") ? "new_secret_key" :
       serviceRoleClaim === "service_role" ? "legacy_service_role_jwt" :
@@ -33,6 +33,7 @@ module.exports = async function handler(req, res) {
       environment,
       razorpay: {
         key_configured: Boolean(keyId),
+        key_id_prefix: keyId.slice(0, 8),
         mode,
         mode_matches_environment: expectedPrefix ? keyId.startsWith(expectedPrefix) : null,
         secret_configured: Boolean(process.env.RAZORPAY_KEY_SECRET),
@@ -42,6 +43,7 @@ module.exports = async function handler(req, res) {
         url_configured: Boolean(process.env.SUPABASE_URL),
         anon_key_configured: Boolean(process.env.SUPABASE_ANON_KEY),
         service_role_key_configured: Boolean(serviceRole),
+        service_role_key_length: serviceRole.length,
         service_role_format: serviceRoleFormat,
         service_role_claim: serviceRoleClaim || (serviceRole.startsWith("sb_secret_") ? "opaque_secret_key" : "unrecognized"),
         service_role_valid: (serviceRoleFormat === "new_secret_key" || serviceRoleFormat === "legacy_service_role_jwt") && adminKeyAccess,
@@ -57,8 +59,8 @@ module.exports = async function handler(req, res) {
     if (!user || !user.id) return json(res, 401, { error: "Your session is invalid or expired." });
 
     // Reject Test Mode keys on Production and Live keys on Preview before creating any order.
-    const keyId = env("RAZORPAY_KEY_ID");
-    const keySecret = env("RAZORPAY_KEY_SECRET");
+    const keyId = env("RAZORPAY_KEY_ID").trim();
+    const keySecret = env("RAZORPAY_KEY_SECRET").trim();
     const expectedPrefix = process.env.VERCEL_ENV === "production" ? "rzp_live_" :
       process.env.VERCEL_ENV === "preview" ? "rzp_test_" : "";
     if (expectedPrefix && !keyId.startsWith(expectedPrefix)) {
