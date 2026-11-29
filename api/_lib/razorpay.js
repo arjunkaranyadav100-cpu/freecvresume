@@ -20,15 +20,27 @@ async function supabaseUser(token) {
   if (!response.ok) return null;
   return response.json();
 }
+// Supabase legacy service_role keys are JWTs and require both headers.
+// New sb_secret_* keys are opaque and must be sent only in the apikey header.
+function supabaseServiceHeaders(extraHeaders = {}) {
+  const serviceKey = env("SUPABASE_SERVICE_ROLE_KEY");
+  const headers = {
+    "Content-Type": "application/json",
+    ...(extraHeaders || {}),
+    apikey: serviceKey
+  };
+  if (serviceKey.startsWith("sb_secret_")) {
+    delete headers.Authorization;
+  } else {
+    headers.Authorization = "Bearer " + serviceKey;
+  }
+  return headers;
+}
+
 async function supabaseAdmin(path, options = {}) {
   const response = await fetch(env("SUPABASE_URL") + "/rest/v1/" + path, {
     ...options,
-    headers: {
-      apikey: env("SUPABASE_SERVICE_ROLE_KEY"),
-      Authorization: "Bearer " + env("SUPABASE_SERVICE_ROLE_KEY"),
-      "Content-Type": "application/json",
-      ...(options.headers || {})
-    }
+    headers: supabaseServiceHeaders(options.headers || {})
   });
   const body = await response.text();
   let data = null;
@@ -47,11 +59,7 @@ async function verifyPrivatePdfSignature(path) {
     env("SUPABASE_URL") + "/storage/v1/object/paid-notes-private/" +
       parts.map(encodeURIComponent).join("/"),
     {
-      headers: {
-        apikey: serviceKey,
-        Authorization: "Bearer " + serviceKey,
-        Range: "bytes=0-4"
-      }
+      headers: supabaseServiceHeaders({ Range: "bytes=0-4" })
     }
   );
   if (!response.ok || !response.body || typeof response.body.getReader !== "function") {
@@ -85,6 +93,6 @@ function safeEqual(a, b) {
   return aa.length === bb.length && crypto.timingSafeEqual(aa, bb);
 }
 module.exports = {
-  json, env, getBearer, supabaseUser, supabaseAdmin,
+  json, env, getBearer, supabaseUser, supabaseAdmin, supabaseServiceHeaders,
   verifyPrivatePdfSignature, razorpaySignature, safeEqual
 };
