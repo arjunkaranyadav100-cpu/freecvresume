@@ -19,6 +19,9 @@ module.exports = async function handler(req, res) {
     const expectedPrefix = environment === "production" ? "rzp_live_" : environment === "preview" ? "rzp_test_" : "";
     const serviceRole = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
     const serviceRoleClaim = tokenRole(serviceRole);
+    const serviceRoleFormat = serviceRole.startsWith("sb_secret_") ? "new_secret_key" :
+      serviceRoleClaim === "service_role" ? "legacy_service_role_jwt" :
+      serviceRoleClaim === "anon" ? "legacy_anon_jwt" : "unrecognized";
     const mode = keyId.startsWith("rzp_live_") ? "live" : keyId.startsWith("rzp_test_") ? "test" : "unknown";
     return json(res, 200, {
       environment,
@@ -33,8 +36,9 @@ module.exports = async function handler(req, res) {
         url_configured: Boolean(process.env.SUPABASE_URL),
         anon_key_configured: Boolean(process.env.SUPABASE_ANON_KEY),
         service_role_key_configured: Boolean(serviceRole),
-        service_role_claim: serviceRoleClaim || "unrecognized",
-        service_role_valid: serviceRoleClaim === "service_role"
+        service_role_format: serviceRoleFormat,
+        service_role_claim: serviceRoleClaim || (serviceRole.startsWith("sb_secret_") ? "opaque_secret_key" : "unrecognized"),
+        service_role_valid: serviceRoleFormat === "new_secret_key" || serviceRoleFormat === "legacy_service_role_jwt"
       }
     });
   }
