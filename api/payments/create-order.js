@@ -64,6 +64,10 @@ module.exports = async function handler(req, res) {
     if (expectedPrefix && !keyId.startsWith(expectedPrefix)) {
       return json(res, 503, { error: "Razorpay key mode does not match this deployment. No order was created." });
     }
+    // Production orders stay disabled until the Live webhook signature is configured.
+    if (process.env.VERCEL_ENV === "production" && !process.env.RAZORPAY_WEBHOOK_SECRET) {
+      return json(res, 503, { error: "Live payment webhook is not configured yet. No order was created." });
+    }
 
     const noteId = String((req.body || {}).note_id || "").trim();
     if (!noteId) return json(res, 400, { error: "note_id is required." });
