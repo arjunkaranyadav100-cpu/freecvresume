@@ -8,8 +8,8 @@ module.exports = async function handler(req, res) {
     const user = await supabaseUser(token);
     if (!user || !user.id) return json(res, 401, { error: "Your session is invalid or expired." });
 
-    const keyId = env("RAZORPAY_KEY_ID");
-    const keySecret = env("RAZORPAY_KEY_SECRET");
+    const keyId = env("RAZORPAY_KEY_ID").trim();
+    const keySecret = env("RAZORPAY_KEY_SECRET").trim();
     const expectedPrefix = process.env.VERCEL_ENV === "production" ? "rzp_live_" :
       process.env.VERCEL_ENV === "preview" ? "rzp_test_" : "";
     if (expectedPrefix && !keyId.startsWith(expectedPrefix)) {
