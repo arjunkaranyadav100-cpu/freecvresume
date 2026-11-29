@@ -2374,7 +2374,7 @@ var acc=getActiveCreatorAccount();
 if(!acc||acc.role!=="admin"){panel.style.display="none";return;}
 panel.style.display="block"; msg.textContent="Loading notes…"; list.innerHTML="";
 try {
-var result=await sbClient.from("study_notes").select("id,title,creator,category,created_at,moderation_status,moderation_note,content,url,price,language,subject").neq("category","_chunk").in("moderation_status",["pending","approved","rejected"]).order("created_at",{ascending:false}).limit(100);
+var result=await sbClient.from("study_notes").select("id,title,creator,creator_id,category,created_at,moderation_status,moderation_note,content,url,storage_path,price,language,subject").neq("category","_chunk").in("moderation_status",["pending","approved","rejected"]).order("created_at",{ascending:false}).limit(100);
 if(result.error)throw result.error;
 var rows=result.data||[];
 var pending=rows.filter(function(n){return n.moderation_status==="pending";});
@@ -2395,7 +2395,8 @@ function btn(label,cls,fn){var b=document.createElement("button");b.type="button
 btn("Preview PDF","bg-indigo-600",function(){previewAdminStudyPdf(note);});
 btn("View details","bg-slate-700",function(){alert("Title: "+note.title+"\nCreator: "+note.creator+"\nCategory: "+note.category+"\nSubject: "+note.subject+"\nLanguage: "+note.language+"\nPrice: ₹"+(note.price||0)+"\nStatus: "+note.moderation_status+"\n\nDescription:\n"+(note.content||"No description"));});
 if(note.moderation_status!=="approved")btn("Approve","bg-emerald-600",function(){moderateStudyNote(note.id,"approved");});
-if(note.moderation_status==="approved" && Number(note.price)>0)btn("Publish Secure Checkout","bg-emerald-700",function(){publishPaidNoteForCheckout(note.id);});
+if(note.moderation_status==="approved" && Number(note.price)>0 && note.storage_path)btn("Publish Secure Checkout","bg-emerald-700",function(){publishPaidNoteForCheckout(note.id);});
+if(note.moderation_status==="approved" && Number(note.price)>0 && !note.storage_path && String(note.creator_id||"")===String(acc.id||""))btn("Reattach PDF & Publish","bg-amber-600",function(){reattachPaidNotePdf(note);});
 if(note.moderation_status!=="rejected")btn("Reject","bg-amber-600",function(){moderateStudyNote(note.id,"rejected");});
 if(note.moderation_status!=="pending")btn("Move to Pending","bg-purple-600",function(){moderateStudyNote(note.id,"pending");});
 btn("Delete","bg-rose-700",function(){deleteAdminStudyNote(note.id,note.title);});
@@ -2423,13 +2424,36 @@ if(msg)msg.textContent="PDF unavailable; note details are shown in the card.";
 }
 async function moderateStudyNote(noteId,status) {
 if(!noteId||["pending","approved","rejected"].indexOf(status)<0)return;
-var acc=getActiveCreatorAccount();if(!acc||acc.role!=="admin"){alert("Admin permission required.");return;}
+var acc=getActiveCreatorAccount();
+if(!acc||acc.role!=="admin"){alert("Admin permission required.");return;}
 var reason="";
-if(status==="rejected"){reason=prompt("Reject karne ka reason likhein:","Content policy / quality issue");if(reason===null)return;if(!reason.trim()){alert("Rejection reason zaroor likhein.");return;}}
-var result=await sbClient.from("study_notes").update({moderation_status:status,moderation_note:reason||null,moderated_at:new Date().toISOString(),moderated_by:acc.id}).eq("id",noteId);
+if(status==="rejected"){
+reason=prompt("Reject karne ka reason likhein:","Content policy / quality issue");
+if(reason===null)return;
+if(!reason.trim()){alert("Rejection reason zaroor likhein.");return;}
+}
+var result=await sbClient.from("study_notes")
+.update({moderation_status:status,moderation_note:reason||null,moderated_at:new Date().toISOString(),moderated_by:acc.id})
+.eq("id",noteId);
 if(result.error){alert("Moderation failed: "+result.error.message);return;}
-await loadAdminModeration();await syncNotesFromSupabase();
+var checkoutPublished=false,noteResult=null;
+if(status==="approved"){
+noteResult=await sbClient.from("study_notes")
+.select("id,price,storage_path,creator_id,moderation_status")
+.eq("id",noteId).maybeSingle();
+if(!noteResult.error&&noteResult.data&&Number(noteResult.data.price)>0&&noteResult.data.storage_path){
+checkoutPublished=await publishPaidNoteForCheckout(noteId,true);
+}
+}
+await loadAdminModeration();
+await syncNotesFromSupabase();
+if(status==="approved"&&noteResult&&!noteResult.error&&Number(noteResult.data&&noteResult.data.price)>0&&!checkoutPublished){
+alert("Note approved hai, lekin secure checkout tabhi active hoga jab original PDF private Cloud storage mein verified ho. Admin panel mein 'Reattach PDF & Publish' use karein.");
+}else if(status==="approved"&&checkoutPublished){
+alert("Note approved, original PDF verified aur secure checkout publish ho gaya.");
+}else{
 alert(status==="approved"?"Note approved and visible to students.":status==="rejected"?"Note rejected and hidden from public.":"Note moved back to pending review.");
+}
 }
 async function loadPaymentTestCheckoutScript() {
 if (window.Razorpay) return;
@@ -2638,15 +2662,15 @@ if (!window.__fcvPaymentTestDelegationInstalled) {
   });
 }
 
-async function publishPaidNoteForCheckout(noteId) {
+async function publishPaidNoteForCheckout(noteId,silent) {
 var acc=getActiveCreatorAccount();
-if(!acc||acc.role!=="admin"){alert("Admin permission required.");return;}
-if(!sbClient){alert("Secure login is unavailable. Please refresh and sign in again.");return;}
+if(!acc||acc.role!=="admin"){if(!silent)alert("Admin permission required.");return false;}
+if(!sbClient){if(!silent)alert("Secure login is unavailable. Please refresh and sign in again.");return false;}
 try {
 var sessionResult=await sbClient.auth.getSession();
 if(sessionResult.error)throw sessionResult.error;
 var session=sessionResult.data&&sessionResult.data.session;
-if(!session||!session.access_token){alert("Admin Supabase login is required to publish paid notes.");return;}
+if(!session||!session.access_token)throw new Error("Admin Supabase login is required to publish paid notes.");
 var response=await fetch("/api/payments/publish-product",{
 method:"POST",
 headers:{"Content-Type":"application/json","Authorization":"Bearer "+session.access_token},
@@ -2654,11 +2678,44 @@ body:JSON.stringify({note_id:String(noteId)})
 });
 var data=await response.json();
 if(!response.ok||data.published!==true)throw new Error(data.error||"Secure checkout publishing failed.");
-await loadAdminModeration();
-alert("Paid note securely published for checkout. The original PDF remains behind purchase entitlement checks.");
-} catch(err) {
-alert("Could not publish paid note: "+(err.message||"Please retry"));
+if(typeof loadAdminModeration==="function")await loadAdminModeration();
+if(silent)showCloudSyncToast("✅ Private PDF verified; secure checkout is now published.",true);
+else alert("Paid note securely published for checkout. Original PDF purchase entitlement ke peeche rahegi.");
+return true;
+}catch(err){
+if(silent)showCloudSyncToast("⚠️ PDF Cloud mein save hai, lekin checkout publish nahi hua: "+(err.message||"Please retry."),false);
+else alert("Could not publish paid note: "+(err.message||"Please retry"));
+return false;
 }
+}
+
+async function reattachPaidNotePdf(note) {
+var acc=getActiveCreatorAccount();
+if(!acc||acc.role!=="admin"){alert("Admin permission required.");return;}
+if(!note||!note.id||String(note.creator_id||"")!==String(acc.id||"")){
+alert("Original PDF re-upload sirf usi creator account se ho sakta hai jisne note upload kiya tha.");
+return;
+}
+var picker=document.createElement("input");
+picker.type="file";picker.accept=".pdf,application/pdf";picker.style.display="none";
+picker.addEventListener("change",async function(){
+var file=picker.files&&picker.files[0];picker.remove();if(!file)return;
+if(file.size>50*1024*1024){alert("Private PDF storage ki maximum file size 50 MB hai.");return;}
+try{
+var buffer=await file.arrayBuffer();
+var head=new Uint8Array(buffer,0,Math.min(5,buffer.byteLength));
+if(buffer.byteLength<200||head.length!==5||head[0]!==37||head[1]!==80||head[2]!==68||head[3]!==70||head[4]!==45)throw new Error("Selected file valid PDF nahi hai.");
+var uploadNote=Object.assign({},note,{price:Number(note.price),moderation_status:note.moderation_status||"approved"});
+var uploaded=await uploadPdfBufferToCloud(uploadNote,buffer,true);
+if(!uploaded)throw new Error("Private PDF upload/verification fail hua. Service key/Cloud permissions check karein.");
+var published=await publishPaidNoteForCheckout(note.id,true);
+await loadAdminModeration();await syncNotesFromSupabase();
+if(published)alert("✅ Original PDF private Cloud mein verified hai aur secure checkout publish ho gaya.");
+else alert("PDF private Cloud mein verified save ho gaya; checkout publish nahi ho saka. Admin panel ka status check karein.");
+}catch(err){alert("PDF re-upload failed: "+(err&&err.message?err.message:"Please retry."));}
+finally{picker.remove();}
+});
+document.body.appendChild(picker);picker.click();
 }
 async function deleteAdminStudyNote(noteId,title) {
 var acc=getActiveCreatorAccount();if(!acc||acc.role!=="admin"){alert("Admin permission required.");return;}
