@@ -3866,21 +3866,19 @@ return null;
 var activeCloudUploadsMap = {};
 
 async function uploadPdfBufferToCloud(noteObj, pdfBuffer, showToastFlag) {
-if (!sbClient || !noteObj || !noteObj.id || !pdfBuffer || pdfBuffer.byteLength === 0) return "";
-var slug = getNoteCloudSlug(noteObj.title);
-if (activeCloudUploadsMap[slug]) return "";
-activeCloudUploadsMap[slug] = true;
-
+if (!sbClient || !noteObj || !noteObj.id || !pdfBuffer || pdfBuffer.byteLength < 200) throw new Error("PDF cloud upload ke liye file ya Supabase connection available nahi hai.");
+var uploadKey = String(noteObj.id);
+if (activeCloudUploadsMap[uploadKey]) throw new Error("Is note ka PDF upload pehle se chal raha hai.");
+activeCloudUploadsMap[uploadKey] = true;
 try {
-if (showToastFlag) {
-showCloudSyncToast("☁️ Uploading PDF '" + (noteObj.title || "").slice(0, 22) + "...' to Cloud for all devices...", false);
-}
+var head = new Uint8Array(pdfBuffer, 0, 5);
+if (head[0] !== 37 || head[1] !== 80 || head[2] !== 68 || head[3] !== 70 || head[4] !== 45) throw new Error("Selected file valid PDF nahi hai.");
+if (showToastFlag) showCloudSyncToast("☁️ Uploading PDF '" + (noteObj.title || "").slice(0, 22) + "' to secure cloud storage...", false);
 
-// Paid PDFs must use the private bucket and authenticated server-issued upload ticket.
 if (Number(noteObj.price) > 0) {
 var authRes = await sbClient.auth.getSession();
 var accessToken = authRes && authRes.data && authRes.data.session ? authRes.data.session.access_token : "";
-if (!accessToken) throw new Error("Paid PDF upload ke liye Supabase account mein sign in karein.");
+if (!accessToken) throw new Error("Paid PDF upload ke liye website account mein sign in karein.");
 var ticketRes = await fetch("/api/payments/create-private-upload", {
 method: "POST", headers: { "Content-Type": "application/json", "Authorization": "Bearer " + accessToken },
 body: JSON.stringify({ note_id: noteObj.id })
@@ -3897,111 +3895,76 @@ method: "POST", headers: { "Content-Type": "application/json", "Authorization": 
 body: JSON.stringify({ note_id: noteObj.id })
 });
 var finishData = await finishRes.json();
-if (!finishRes.ok || !finishData.saved) throw new Error(finishData.error || "Private PDF save verify nahi hua.");
-var privateMarker = "private-storage:" + ticket.path;
+if (!finishRes.ok || !finishData.saved || !finishData.pdf_signature_verified) throw new Error(finishData.error || "Private PDF save verify nahi hua.");
 noteObj.storage_path = ticket.path;
-noteObj.url = privateMarker;
-await sbClient.from("study_notes").update({ storage_path: ticket.path, url: "" }).eq("id", noteObj.id);
-var paidList = getCustomNotesList();
-for (var pi = 0; pi < paidList.length; pi++) if (paidList[pi].id === noteObj.id) { paidList[pi].storage_path = ticket.path; paidList[pi].url = privateMarker; }
-saveCustomNotesList(paidList);
-if (showToastFlag) showCloudSyncToast("✅ Paid PDF private storage mein secure save ho gaya.", true);
-delete activeCloudUploadsMap[slug];
-return privateMarker;
+noteObj.url = "private-storage:" + ticket.path;
+noteObj.marketplaceReady = !!finishData.marketplace_ready;
+if (showToastFlag) showCloudSyncToast("✅ Paid PDF private storage mein verify hokar save ho gaya.", true);
+return noteObj.url;
 }
 
-// 1. Try Supabase Storage bucket 'notes-pdfs' first (with 90s timeout for large 100+ page PDFs)
-var storagePath = "pdfs/" + slug + "_" + noteObj.id + ".pdf";
+// Free-note path: preserve the existing public Storage option, then fall back to private DB chunks.
+var slug = getNoteCloudSlug(noteObj.title);
+var storagePath = "pdfs/" + slug + "_" + uploadKey + ".pdf";
 var upRes = await Promise.race([
 sbClient.storage.from("notes-pdfs").upload(storagePath, new Blob([pdfBuffer], { type: "application/pdf" }), { upsert: true }),
-new Promise(function(resolve) { setTimeout(function() { resolve({ error: { message: "timeout" } }); }, 90000); })
+new Promise(function(resolve) { setTimeout(function() { resolve({ error: { message: "Cloud storage upload timed out after 90 seconds." } }); }, 90000); })
 ]);
-
 if (upRes && !upRes.error) {
 var pubObj = sbClient.storage.from("notes-pdfs").getPublicUrl(storagePath);
 if (pubObj && pubObj.data && pubObj.data.publicUrl) {
 var finalUrl = pubObj.data.publicUrl;
-await sbClient.from("study_notes").update({ url: finalUrl }).eq("id", noteObj.id);
-var list1 = getCustomNotesList();
-for (var m = 0; m < list1.length; m++) {
-if (list1[m].id === noteObj.id || getNoteCloudSlug(list1[m].title) === slug) {
-list1[m].url = finalUrl;
-}
-}
-saveCustomNotesList(list1);
-if (showToastFlag) {
-showCloudSyncToast("✅ PDF Synced to Cloud! Ab ye PDF har mobile/device par dikhega.", true);
-}
-delete activeCloudUploadsMap[slug];
+var urlUpdate = await sbClient.from("study_notes").update({ url: finalUrl }).eq("id", noteObj.id).select("id");
+if (urlUpdate && urlUpdate.error) throw new Error("PDF uploaded, but its note link could not be saved: " + urlUpdate.error.message);
+if (!urlUpdate.data || !urlUpdate.data.length) throw new Error("PDF uploaded, but its note link was not confirmed in the database.");
+noteObj.url = finalUrl;
+if (showToastFlag) showCloudSyncToast("✅ PDF cloud par upload ho gaya.", true);
 return finalUrl;
 }
 }
 
-// 2. Fallback: If 'notes-pdfs' bucket does not exist or has RLS limits, save PDF in cloud chunks inside 'study_notes' table!
+// The fallback preserves legacy chunk-based Cloud Sync used by free notes.
+// Chunk IDs are unique per note/upload; same-title notes cannot overwrite one another.
 var b64Full = await arrayBufferToBase64Async(pdfBuffer);
-if (!b64Full || b64Full.length < 50) {
-delete activeCloudUploadsMap[slug];
-return "";
-}
-
-var chunkSize = 650000; // ~480 KB per chunk row
+if (!b64Full || b64Full.length < 50) throw new Error("PDF ko cloud upload ke liye read nahi kiya ja saka.");
+var userResult = await sbClient.auth.getUser();
+var chunkUserId = userResult && userResult.data && userResult.data.user ? userResult.data.user.id : "";
+if (!chunkUserId) throw new Error("PDF cloud upload ke liye website account mein sign in karein.");
+var oldChunks = await sbClient.from("study_notes").delete().eq("category", "_chunk").eq("creator", noteObj.id);
+if (oldChunks && oldChunks.error) throw new Error("Previous PDF parts could not be replaced: " + oldChunks.error.message);
+var chunkKey = uploadKey.replace(/[^a-zA-Z0-9_-]/g, "_") + "_" + Date.now().toString(36);
+var chunkSize = 650000;
 var totalChunks = Math.ceil(b64Full.length / chunkSize);
-
-// Clean any old chunks for this slug first
-try {
-await sbClient.from("study_notes").delete().like("id", "pdfchunk_" + slug + "_%");
-} catch (delErr) {}
-
 for (var c = 0; c < totalChunks; c++) {
 var part = b64Full.slice(c * chunkSize, (c + 1) * chunkSize);
 var pct = Math.round(((c + 1) / totalChunks) * 100);
-if (showToastFlag) {
-showCloudSyncToast("☁️ Syncing PDF to Cloud (" + pct + "%) — Page data uploading for all devices...", false);
-}
-var chunkUserResult = await sbClient.auth.getUser();
+if (showToastFlag) showCloudSyncToast("☁️ PDF cloud mein save ho raha hai (" + pct + "%)...", false);
 var chunkRow = {
-creator_id: chunkUserResult.data && chunkUserResult.data.user ? chunkUserResult.data.user.id : null,
-moderation_status: "approved",
-id: "pdfchunk_" + slug + "_" + c,
-title: "PDF_CHUNK",
-category: "_chunk",
-subject: "chunk",
-language: "en",
-badge: "CHUNK",
-price: 0,
-creator: noteObj.id,
-upi: "",
-content: part,
-url: String(totalChunks),
-views: c,
-sales: 0,
-rating: 5
+creator_id: chunkUserId, moderation_status: "approved",
+id: "pdfchunk_" + chunkKey + "_" + c,
+title: "PDF_CHUNK", category: "_chunk", subject: "chunk", language: "en", badge: "CHUNK",
+price: 0, creator: noteObj.id, upi: "", content: part, url: String(totalChunks),
+views: c, sales: 0, rating: 5
 };
-await sbClient.from("study_notes").upsert([chunkRow], { onConflict: "id" });
+var chunkWrite = await sbClient.from("study_notes").upsert([chunkRow], { onConflict: "id" }).select("id");
+if (chunkWrite && chunkWrite.error) throw new Error("PDF chunk " + (c + 1) + " upload failed: " + chunkWrite.error.message);
+if (!chunkWrite.data || chunkWrite.data.length !== 1) throw new Error("PDF chunk " + (c + 1) + " was not confirmed by Supabase.");
 }
-
-var chunkMarkerUrl = "sb-chunks:" + slug + ":" + totalChunks;
-await sbClient.from("study_notes").update({ url: chunkMarkerUrl }).eq("id", noteObj.id);
-
-var list2 = getCustomNotesList();
-for (var k = 0; k < list2.length; k++) {
-if (list2[k].id === noteObj.id || getNoteCloudSlug(list2[k].title) === slug) {
-list2[k].url = chunkMarkerUrl;
-}
-}
-saveCustomNotesList(list2);
-
-if (showToastFlag) {
-showCloudSyncToast("✅ 100% Cloud Synced! Ab ye PDF sabhi mobile/devices par khulega.", true);
-}
-delete activeCloudUploadsMap[slug];
+var chunkMarkerUrl = "sb-chunks:" + chunkKey + ":" + totalChunks;
+var markerUpdate = await sbClient.from("study_notes").update({ url: chunkMarkerUrl }).eq("id", noteObj.id).select("id");
+if (markerUpdate && markerUpdate.error) throw new Error("PDF parts uploaded, but note link could not be saved: " + markerUpdate.error.message);
+if (!markerUpdate.data || !markerUpdate.data.length) throw new Error("PDF upload completed, but note link was not confirmed.");
+noteObj.url = chunkMarkerUrl;
+if (showToastFlag) showCloudSyncToast("✅ PDF ke saare parts cloud par verify hokar save ho gaye.", true);
 return chunkMarkerUrl;
 } catch (err) {
-delete activeCloudUploadsMap[slug];
-return "";
+console.error("PDF cloud upload failed:", err);
+if (showToastFlag) showCloudSyncToast("⚠️ PDF upload nahi hua: " + (err && err.message ? err.message : "Please try again."), false);
+throw err;
+} finally {
+delete activeCloudUploadsMap[uploadKey];
 }
 }
-
 async function fetchPdfBufferFromCloud(noteObj, onProgressText) {
 if (!noteObj) return null;
 var slug = getNoteCloudSlug(noteObj.title);
@@ -4051,8 +4014,10 @@ if (!sbClient) return null;
 
 // The cloud marker records the exact number of chunks expected for this PDF.
 var expectedChunks = 0;
+var chunkKey = slug;
 if (noteObj.url && String(noteObj.url).indexOf("sb-chunks:") === 0) {
 var markerParts = String(noteObj.url).split(":");
+chunkKey = markerParts[1] || slug;
 expectedChunks = parseInt(markerParts[2] || "0", 10) || 0;
 }
 
@@ -4063,14 +4028,14 @@ if (onProgressText) onProgressText(attempt ? "⏳ Cloud response incomplete; ret
 var qRes = await sbClient
 .from("study_notes")
 .select("id,content,views")
-.like("id", "pdfchunk_" + slug + "_%");
+.like("id", "pdfchunk_" + chunkKey + "_%").eq("creator", noteObj.id);
 
 var rows = (qRes && !qRes.error && qRes.data) ? qRes.data.slice() : [];
 if (rows.length === 0 && noteObj.id) {
 var qRes2 = await sbClient
 .from("study_notes")
 .select("id,content,views")
-.like("id", "pdfchunk_" + noteObj.id + "_%");
+.like("id", "pdfchunk_" + noteObj.id + "_%").eq("creator", noteObj.id);
 if (qRes2 && !qRes2.error && qRes2.data) rows = qRes2.data.slice();
 }
 
@@ -4119,7 +4084,8 @@ if (!item || !item.id || String(item.id).indexOf("custom-note") !== 0) continue;
 // Check if this device has the PDF binary in local IndexedDB
 var localBuf = await loadPdfBufferFromCache(item.id);
 if (!localBuf && item.title) {
-localBuf = await loadPdfBufferFromCache(item.title);
+var sameTitleCount = list.filter(function(other) { return other && other.title === item.title; }).length;
+if (sameTitleCount === 1) localBuf = await loadPdfBufferFromCache(item.title);
 }
 if (localBuf && localBuf.byteLength > 200) {
 // Check if cloud already has this note's PDF synced
@@ -4156,7 +4122,7 @@ for (var r = 0; r < res.data.length; r++) {
 var row = res.data[r];
 if (!row || !row.id || deletedMap[row.id] || String(row.id).indexOf("pdfchunk_") === 0 || row.category === "chunk") continue;
 seenIds[row.id] = true;
-var existingLocal = localById[row.id] || localByTitle[normalizeNoteTitleKey(row.title)];
+var existingLocal = localById[row.id] || null;
 merged.push({
 id: row.id,
 title: row.title,
