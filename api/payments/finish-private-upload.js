@@ -1,4 +1,4 @@
-const { json, getBearer, supabaseUser, supabaseAdmin, verifyPrivatePdfSignature } = require("../_lib/razorpay");
+const { json, getBearer, supabaseUser, supabaseAdmin, verifyPrivatePdfSignature, supabaseServiceHeaders } = require("../_lib/razorpay");
 
 module.exports = async function handler(req, res) {
   if (req.method !== "POST") return json(res, 405, { error: "Method not allowed" });
@@ -18,7 +18,7 @@ module.exports = async function handler(req, res) {
     }
 
     const check = await fetch(process.env.SUPABASE_URL + "/storage/v1/object/info/paid-notes-private/" + path.split("/").map(encodeURIComponent).join("/"), {
-      headers: { apikey: process.env.SUPABASE_SERVICE_ROLE_KEY, Authorization: "Bearer " + process.env.SUPABASE_SERVICE_ROLE_KEY }
+      headers: supabaseServiceHeaders()
     });
     if (!check.ok) return json(res, 409, { error: "Uploaded PDF could not be verified in private storage." });
 
