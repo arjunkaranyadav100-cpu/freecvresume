@@ -2360,9 +2360,9 @@ if(!confirm("Set report to "+status.toUpperCase()+"?"+(status==="takedown"?" The
 if(status==="takedown"){
 var sessionResult=await sbClient.auth.getSession();if(sessionResult.error)throw sessionResult.error;
 var session=sessionResult.data&&sessionResult.data.session;if(!session||!session.access_token){alert("Admin Supabase login is required.");return;}
-var moderateResponse=await fetch("/api/payments/moderate-note",{
+var moderateResponse=await fetch("/api/payments/publish-product",{
 method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+session.access_token},
-body:JSON.stringify({note_id:String(report.note_id),status:"rejected",reason:"Copyright/content takedown: "+note})
+body:JSON.stringify({action:"moderate",note_id:String(report.note_id),status:"rejected",reason:"Copyright/content takedown: "+note})
 });
 var moderateData=await moderateResponse.json();
 if(!moderateResponse.ok||!moderateData.updated){alert("Note takedown failed: "+(moderateData.error||"Please retry"));return;}
@@ -2455,9 +2455,9 @@ var sessionResult=await sbClient.auth.getSession();
 if(sessionResult.error)throw sessionResult.error;
 var session=sessionResult.data&&sessionResult.data.session;
 if(!session||!session.access_token)throw new Error("Admin Supabase login is required.");
-var response=await fetch("/api/payments/moderate-note",{
+var response=await fetch("/api/payments/publish-product",{
 method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+session.access_token},
-body:JSON.stringify({note_id:String(noteId),status:status,reason:reason})
+body:JSON.stringify({action:"moderate",note_id:String(noteId),status:status,reason:reason})
 });
 var data=await response.json();
 if(!response.ok||!data.updated)throw new Error(data.error||"Secure moderation failed.");
