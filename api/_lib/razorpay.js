@@ -20,12 +20,33 @@ async function supabaseUser(token) {
   if (!response.ok) return null;
   return response.json();
 }
+function supabaseServiceKey() {
+  const value = env("SUPABASE_SERVICE_ROLE_KEY");
+  if (value.startsWith("sb_secret_")) return value;
+  if (value.startsWith("sb_publishable_")) {
+    throw new Error("SUPABASE_SERVICE_ROLE_KEY is a publishable key, not a server Secret key.");
+  }
+  const parts = value.split(".");
+  if (parts.length === 3) {
+    try {
+      const payload = JSON.parse(Buffer.from(parts[1], "base64url").toString("utf8"));
+      if (payload && payload.role === "service_role") return value;
+      if (payload && payload.role === "anon") {
+        throw new Error("SUPABASE_SERVICE_ROLE_KEY contains an anon API key. Use the service_role JWT or sb_secret_ key.");
+      }
+    } catch (error) {
+      if (error && /SUPABASE_SERVICE_ROLE_KEY/.test(error.message)) throw error;
+    }
+  }
+  throw new Error("SUPABASE_SERVICE_ROLE_KEY is not a recognized Supabase server Secret key.");
+}
 async function supabaseAdmin(path, options = {}) {
+  const serviceKey = supabaseServiceKey();
   const response = await fetch(env("SUPABASE_URL") + "/rest/v1/" + path, {
     ...options,
     headers: {
-      apikey: env("SUPABASE_SERVICE_ROLE_KEY"),
-      Authorization: "Bearer " + env("SUPABASE_SERVICE_ROLE_KEY"),
+      apikey: serviceKey,
+      Authorization: "Bearer " + serviceKey,
       "Content-Type": "application/json",
       ...(options.headers || {})
     }
@@ -42,7 +63,7 @@ async function verifyPrivatePdfSignature(path) {
       !/^[0-9a-f-]{36}$/i.test(parts[0]) ||
       !/^[A-Za-z0-9_-]{1,180}\.pdf$/i.test(parts[1])) return false;
 
-  const serviceKey = env("SUPABASE_SERVICE_ROLE_KEY");
+  const serviceKey = supabaseServiceKey();
   const response = await fetch(
     env("SUPABASE_URL") + "/storage/v1/object/paid-notes-private/" +
       parts.map(encodeURIComponent).join("/"),
@@ -85,6 +106,6 @@ function safeEqual(a, b) {
   return aa.length === bb.length && crypto.timingSafeEqual(aa, bb);
 }
 module.exports = {
-  json, env, getBearer, supabaseUser, supabaseAdmin,
+  json, env, getBearer, supabaseUser, supabaseAdmin, supabaseServiceKey,
   verifyPrivatePdfSignature, razorpaySignature, safeEqual
 };
