@@ -4370,6 +4370,14 @@ content: newNote.content, url: newNote.url || "", views: 1, sales: 0, rating: 4.
 }], { onConflict: "id" }).select("id");
 if (noteUpsert.error) throw new Error("Cloud note details save nahi ho paaye: " + noteUpsert.error.message);
 if (!noteUpsert.data || noteUpsert.data.length !== 1) throw new Error("Cloud note details save confirm nahi hua.");
+if (upi) {
+try {
+var walletResult = await sbClient.from("creator_wallets").upsert([{ upi: upi, creator_name: creator }], { onConflict: "upi" });
+if (walletResult && walletResult.error) console.warn("Creator wallet cloud sync failed:", walletResult.error);
+} catch (walletError) {
+console.warn("Creator wallet cloud sync failed:", walletError);
+}
+}
 
 if (pdfBufferForThisNote) {
 var cloudUrl = await uploadPdfBufferToCloud(newNote, pdfBufferForThisNote, true);
