@@ -1,4 +1,4 @@
-const { json, env, getBearer, supabaseUser, supabaseAdmin } = require("../_lib/razorpay");
+const { json, env, getBearer, supabaseUser, supabaseAdmin, supabaseServiceKey } = require("../_lib/razorpay");
 
 module.exports = async function handler(req, res) {
   if (process.env.VERCEL_ENV !== "preview") return json(res, 404, { error: "Preview-only endpoint." });
@@ -40,7 +40,7 @@ module.exports = async function handler(req, res) {
     if (note.storage_path) {
       const remove = await fetch(env("SUPABASE_URL") + "/storage/v1/object/paid-notes-private/" + note.storage_path.split("/").map(encodeURIComponent).join("/"), {
         method: "DELETE",
-        headers: { apikey: env("SUPABASE_SERVICE_ROLE_KEY"), Authorization: "Bearer " + env("SUPABASE_SERVICE_ROLE_KEY") }
+        headers: { apikey: supabaseServiceKey(), Authorization: "Bearer " + supabaseServiceKey() }
       });
       if (!remove.ok && remove.status !== 404) throw new Error("Private test PDF cleanup failed.");
     }
