@@ -1,4 +1,4 @@
-const { json, env, getBearer, supabaseUser, supabaseAdmin } = require("../_lib/razorpay");
+const { json, env, getBearer, supabaseUser, supabaseAdmin, verifyPrivatePdfSignature } = require("../_lib/razorpay");
 
 module.exports = async function handler(req, res) {
   if (req.method !== "POST") return json(res, 405, { error: "Method not allowed" });
@@ -7,31 +7,73 @@ module.exports = async function handler(req, res) {
     if (!token) return json(res, 401, { error: "Sign in is required before checkout." });
     const user = await supabaseUser(token);
     if (!user || !user.id) return json(res, 401, { error: "Your session is invalid or expired." });
+
+    // Reject Test Mode keys on Production and Live keys on Preview before creating any order.
+    const keyId = env("RAZORPAY_KEY_ID");
+    const keySecret = env("RAZORPAY_KEY_SECRET");
+    const expectedPrefix = process.env.VERCEL_ENV === "production" ? "rzp_live_" :
+      process.env.VERCEL_ENV === "preview" ? "rzp_test_" : "";
+    if (expectedPrefix && !keyId.startsWith(expectedPrefix)) {
+      return json(res, 503, { error: "Razorpay key mode does not match this deployment. No order was created." });
+    }
+
     const noteId = String((req.body || {}).note_id || "").trim();
     if (!noteId) return json(res, 400, { error: "note_id is required." });
 
     // Only an admin-published catalog row is purchasable. Never accept price/creator from the browser.
     const products = await supabaseAdmin(
-      "marketplace_products?select=id,title,amount_paise,currency,active,delivery_ready&id=eq." + encodeURIComponent(noteId) + "&active=eq.true&delivery_ready=eq.true&limit=1"
+      "marketplace_products?select=id,title,amount_paise,currency,active,delivery_ready,creator_user_id&id=eq." +
+      encodeURIComponent(noteId) + "&active=eq.true&delivery_ready=eq.true&limit=1"
     );
-    if (!Array.isArray(products) || !products.length) return json(res, 404, { error: "This note is not approved for secure PDF delivery and checkout yet." });
+    if (!Array.isArray(products) || !products.length) {
+      return json(res, 404, { error: "This note is not approved for secure PDF delivery and checkout yet." });
+    }
     const product = products[0];
     const amount = Number(product.amount_paise);
-    if (!Number.isSafeInteger(amount) || amount < 100) return json(res, 400, { error: "Invalid product price configuration." });
+    if (!Number.isSafeInteger(amount) || amount < 100) {
+      return json(res, 400, { error: "Invalid product price configuration." });
+    }
     const currency = String(product.currency || "INR").toUpperCase();
     if (currency !== "INR") return json(res, 400, { error: "Only INR checkout is currently supported." });
+    if (product.creator_user_id === user.id) {
+      return json(res, 403, { error: "Creator cannot purchase their own note." });
+    }
+
+    // Re-check the approved note and its actual private PDF object before an order is created.
+    const notes = await supabaseAdmin(
+      "study_notes?select=id,title,price,creator_id,moderation_status,storage_path,url&id=eq." +
+      encodeURIComponent(noteId) + "&limit=1"
+    );
+    if (!Array.isArray(notes) || !notes.length) {
+      return json(res, 404, { error: "The study note record is unavailable." });
+    }
+    const note = notes[0];
+    const expectedPath = String(note.creator_id || "") + "/" + noteId + ".pdf";
+    if (note.moderation_status !== "approved" ||
+        Number(note.price) * 100 !== amount ||
+        !note.creator_id ||
+        note.storage_path !== expectedPath ||
+        String(note.url || "") !== "") {
+      return json(res, 409, { error: "The original PDF is not verified for secure delivery yet. No payment order was created." });
+    }
+    if (!(await verifyPrivatePdfSignature(expectedPath))) {
+      return json(res, 409, { error: "The private PDF is missing or invalid. No payment order was created." });
+    }
 
     const receipt = "fcv_" + cryptoRandomId();
     const rpResponse = await fetch("https://api.razorpay.com/v1/orders", {
       method: "POST",
       headers: {
-        Authorization: "Basic " + Buffer.from(env("RAZORPAY_KEY_ID") + ":" + env("RAZORPAY_KEY_SECRET")).toString("base64"),
+        Authorization: "Basic " + Buffer.from(keyId + ":" + keySecret).toString("base64"),
         "Content-Type": "application/json"
       },
       body: JSON.stringify({ amount, currency, receipt, notes: { note_id: noteId, buyer_user_id: user.id } })
     });
     const rpOrder = await rpResponse.json();
-    if (!rpResponse.ok || !rpOrder.id) return json(res, 502, { error: "Payment provider could not create the order." });
+    if (!rpResponse.ok || !rpOrder.id) {
+      console.error("create-order Razorpay response:", rpResponse.status, rpOrder && rpOrder.error && rpOrder.error.code);
+      return json(res, 502, { error: "Payment provider could not create the order. No payment was taken." });
+    }
 
     await supabaseAdmin("rpc/create_marketplace_order", {
       method: "POST",
@@ -43,13 +85,14 @@ module.exports = async function handler(req, res) {
         p_currency: currency
       })
     });
+
     return json(res, 200, {
       order_id: rpOrder.id, amount: rpOrder.amount, currency: rpOrder.currency,
-      key_id: env("RAZORPAY_KEY_ID"), product_title: product.title
+      key_id: keyId, product_title: product.title
     });
   } catch (error) {
     console.error("create-order:", error.message);
-    return json(res, 503, { error: "Secure checkout is not configured yet. No payment was taken." });
+    return json(res, 503, { error: "Secure checkout is temporarily unavailable. No payment was taken." });
   }
 };
 
