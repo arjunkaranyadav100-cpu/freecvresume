@@ -1,4 +1,4 @@
-const { json, env, getBearer, supabaseUser, supabaseAdmin } = require("../_lib/razorpay");
+const { json, env, getBearer, supabaseUser, supabaseAdmin, supabaseServiceHeaders } = require("../_lib/razorpay");
 
 module.exports = async function handler(req, res) {
   if (req.method !== "POST") return json(res, 405, { error: "Method not allowed" });
@@ -17,7 +17,7 @@ module.exports = async function handler(req, res) {
     const path = user.id + "/" + noteId + ".pdf";
     const response = await fetch(env("SUPABASE_URL") + "/storage/v1/object/upload/sign/paid-notes-private/" + path.split("/").map(encodeURIComponent).join("/"), {
       method: "POST",
-      headers: { apikey: env("SUPABASE_SERVICE_ROLE_KEY"), Authorization: "Bearer " + env("SUPABASE_SERVICE_ROLE_KEY"), "Content-Type": "application/json" },
+      headers: supabaseServiceHeaders({ "Content-Type": "application/json" }),
       body: JSON.stringify({ upsert: true })
     });
     const result = await response.json();
