@@ -73,7 +73,7 @@ module.exports = async function handler(req, res) {
     for (const buyerId of [...new Set(buyerIds)]) {
       const removeBuyer = await fetch(env("SUPABASE_URL") + "/auth/v1/admin/users/" + encodeURIComponent(buyerId), {
         method: "DELETE",
-        headers: { apikey: env("SUPABASE_SERVICE_ROLE_KEY"), Authorization: "Bearer " + env("SUPABASE_SERVICE_ROLE_KEY") }
+        headers: supabaseServiceHeaders()
       });
       if (!removeBuyer.ok && removeBuyer.status !== 404) throw new Error("Temporary buyer cleanup failed.");
       counts.buyers++;
