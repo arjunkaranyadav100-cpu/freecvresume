@@ -1,4 +1,4 @@
-const { json, env, getBearer, supabaseUser, supabaseAdmin, verifyPrivatePdfSignature } = require("../_lib/razorpay");
+const { json, env, getBearer, supabaseUser, supabaseAdmin, verifyPrivatePdfSignature, supabaseServiceHeaders } = require("../_lib/razorpay");
 
 module.exports = async function handler(req, res) {
   if (req.method !== "POST") return json(res, 405, { error: "Method not allowed" });
@@ -47,10 +47,7 @@ module.exports = async function handler(req, res) {
       env("SUPABASE_URL") + "/storage/v1/object/info/paid-notes-private/" +
       expectedPath.split("/").map(encodeURIComponent).join("/"),
       {
-        headers: {
-          apikey: env("SUPABASE_SERVICE_ROLE_KEY"),
-          Authorization: "Bearer " + env("SUPABASE_SERVICE_ROLE_KEY")
-        }
+        headers: supabaseServiceHeaders()
       }
     );
     if (!storageResponse.ok) {
