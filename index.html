@@ -4205,14 +4205,20 @@ async function saveCustomNote(e) {
 e.preventDefault();
 if (window.__fcvNotePublishLock) { alert("Note publish ho raha hai. Kripya wait karein."); return; }
 window.__fcvNotePublishLock = true;
-var submitBtn = e.target.querySelector('button[type="submit"]');
+var form = e.currentTarget || e.target;
+var submitBtn = form && form.querySelector ? form.querySelector('button[type="submit"]') : null;
 var origBtnText = submitBtn ? submitBtn.innerHTML : "☁️ Publish Clean Note & Start Earning";
 if (submitBtn) {
 submitBtn.disabled = true;
-submitBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1"></i> Publishing Note...';
+submitBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1"></i> Saving PDF & Publishing...';
 }
-
 try {
+if (!sbClient) throw new Error("Secure cloud service unavailable. Please refresh and sign in again.");
+var authResult = await sbClient.auth.getUser();
+var supaUser = authResult && authResult.data && authResult.data.user ? authResult.data.user : null;
+if (authResult && authResult.error) throw authResult.error;
+if (!supaUser || !supaUser.id) throw new Error("Study note upload karne ke liye website creator account mein sign in karein.");
+
 var acc = getActiveCreatorAccount();
 var title = document.getElementById("upNoteTitle").value.trim() || "Study Note PDF";
 var category = document.getElementById("upNoteCategory").value;
@@ -4220,197 +4226,121 @@ var subject = document.getElementById("upNoteSubject") ? document.getElementById
 var language = document.getElementById("upNoteLang") ? document.getElementById("upNoteLang").value : "english";
 var badge = document.getElementById("upNoteBadge").value.trim() || "STUDY NOTES";
 var sellType = document.getElementById("upNoteSellType").value;
-var price = (sellType === "paid") ? parseInt(document.getElementById("upNotePrice").value || "29", 10) : 0;
+var price = sellType === "paid" ? parseInt(document.getElementById("upNotePrice").value || "29", 10) : 0;
+if (sellType === "paid" && (!Number.isSafeInteger(price) || price < 9 || price > 999)) throw new Error("Paid note ki price ₹9 se ₹999 ke beech rakhein.");
 var creator = document.getElementById("upCreatorName").value.trim() || (acc ? acc.name : "Verified Educator");
 var upi = document.getElementById("upCreatorUpi").value.trim() || (acc ? acc.upi : "");
 var descVal = document.getElementById("upNoteDesc").value.trim();
 var rawDesc = (fullSanitizedNoteContent && fullSanitizedNoteContent.length > descVal.length) ? fullSanitizedNoteContent : descVal;
 var extUrl = document.getElementById("upNoteUrl").value.trim();
-
 var sanitized = sanitizeNoteText(rawDesc);
 var cleanContent = sanitized.cleanText || rawDesc || title;
 var cleanTitle = sanitizeNoteText(title).cleanText || title;
-
-var uniqueNoteId = "custom-note-" + Date.now() + "-" + Math.random().toString(36).substring(2, 6);
-var pdfBufferForThisNote = (lastUploadedPdfBuffer && lastUploadedPdfBuffer.byteLength > 0)
-? clonePdfArrayBuffer(lastUploadedPdfBuffer)
-: null;
-
-if (price > 0 && (!pdfBufferForThisNote || pdfBufferForThisNote.byteLength < 200)) {
-throw new Error("Paid note ke liye original PDF upload karna zaroori hai. External/public PDF link paid delivery ke liye allowed nahi hai.");
+var fileInput = document.getElementById("upNotePdfFile");
+var selectedFile = fileInput && fileInput.files && fileInput.files.length ? fileInput.files[0] : null;
+var selectedExt = selectedFile ? String(selectedFile.name || "").split(".").pop().toLowerCase() : "";
+var pdfBufferForThisNote = (lastUploadedPdfBuffer && lastUploadedPdfBuffer.byteLength > 0) ? clonePdfArrayBuffer(lastUploadedPdfBuffer) : null;
+if (selectedExt === "pdf" && (!pdfBufferForThisNote || pdfBufferForThisNote.byteLength < 200)) {
+throw new Error("PDF abhi process ho raha hai ya poori tarah load nahi hua. 100% progress aane ke baad dobara Publish karein.");
 }
+if (pdfBufferForThisNote) {
+var pdfHead = new Uint8Array(pdfBufferForThisNote, 0, 5);
+if (pdfBufferForThisNote.byteLength < 200 || pdfHead[0] !== 37 || pdfHead[1] !== 80 || pdfHead[2] !== 68 || pdfHead[3] !== 70 || pdfHead[4] !== 45) {
+throw new Error("Selected file valid PDF nahi hai. Original PDF dobara select karein.");
+}
+}
+if (price > 0 && !pdfBufferForThisNote) throw new Error("Paid note ke liye original PDF upload karna zaroori hai. External/public link se paid PDF delivery nahi hogi.");
 if (price > 0) extUrl = "";
+
 var creatorPdfHash = await getCreatorPdfSha256(pdfBufferForThisNote);
+var draftId = window.__fcvPendingNoteDraftId || "";
+if (!draftId) draftId = "custom-note-" + Date.now() + "-" + Math.random().toString(36).substring(2, 6);
+
+if (creatorPdfHash) {
+var duplicateCheck = await sbClient.from("study_notes")
+.select("id,pdf_sha256,storage_path,url,moderation_status")
+.eq("creator_id", supaUser.id).neq("category", "_chunk").eq("pdf_sha256", creatorPdfHash).limit(10);
+if (duplicateCheck.error) throw new Error("Duplicate PDF check failed: " + duplicateCheck.error.message);
+var duplicateRows = duplicateCheck.data || [];
+var reusableDraft = duplicateRows.find(function(row) { return row.moderation_status === "pending" && !row.storage_path && !row.url; });
+var completedDuplicate = duplicateRows.find(function(row) {
+return row.id !== draftId && (row.storage_path || String(row.url || "").indexOf("http") === 0 || String(row.url || "").indexOf("sb-chunks:") === 0);
+});
+if (!draftId && reusableDraft) draftId = reusableDraft.id;
+if (completedDuplicate) throw new Error("Aapne yehi PDF pehle hi upload ki hai. Duplicate upload rok diya gaya hai.");
+} else if (cleanContent) {
+var contentCheck = await sbClient.from("study_notes")
+.select("id,content,storage_path,url,moderation_status")
+.eq("creator_id", supaUser.id).neq("category", "_chunk").eq("content", cleanContent).limit(10);
+if (contentCheck.error) throw new Error("Duplicate note check failed: " + contentCheck.error.message);
+var sameContent = (contentCheck.data || []).find(function(row) {
+return row.id !== draftId && (row.storage_path || row.url);
+});
+if (sameContent) throw new Error("Aapne yehi note pehle upload kiya hai. Duplicate upload rok diya gaya hai.");
+}
+
+window.__fcvPendingNoteDraftId = draftId;
 var newNote = {
-id: uniqueNoteId,
-title: cleanTitle,
-category: category,
-subject: subject,
-language: language,
-badge: badge,
-price: price,
-creator: creator,
-creatorEmail: acc && acc.email ? acc.email : "",
-upi: upi,
-content: cleanContent,
-url: extUrl,
-views: 1,
-sales: 0,
-rating: 4.9,
-purchased: false,
-hasLocalPdf: !!pdfBufferForThisNote,
+id: draftId, title: cleanTitle, category: category, subject: subject, language: language, badge: badge,
+price: price, creator: creator, creatorEmail: acc && acc.email ? acc.email : (supaUser.email || ""),
+upi: upi, content: cleanContent, url: extUrl, views: 1, sales: 0, rating: 4.9,
+purchased: false, hasLocalPdf: !!pdfBufferForThisNote, storage_path: "",
 cropHeaderFooter: !!(document.getElementById("upRightsConfirm") && document.getElementById("upRightsConfirm").checked && document.getElementById("upCropHeaderFooter") && document.getElementById("upCropHeaderFooter").checked)
 };
 
-// Duplicate protection is scoped to this authenticated creator only.
-// Other creators may upload notes on the same subject or with similar titles.
-if (sbClient && acc && acc.id) {
-  try {
-    var duplicateQuery = sbClient.from("study_notes")
-      .select("id,content,pdf_sha256")
-      .eq("creator_id", acc.id)
-      .neq("category", "_chunk")
-      .limit(100);
-    var duplicateCheck = await duplicateQuery;
-    if (duplicateCheck.error) throw duplicateCheck.error;
-    var duplicateRows = duplicateCheck.data || [];
-    var sameNote = duplicateRows.find(function(row) {
-      if (row.id === uniqueNoteId) return false;
-      if (creatorPdfHash && row.pdf_sha256 === creatorPdfHash) return true;
-      return !creatorPdfHash && String(row.content || "").trim() === String(cleanContent || "").trim();
-    });
-    if (sameNote) {
-      alert("Aapne yehi PDF/Content pehle upload kiya hai. Duplicate upload rok diya gaya hai.");
-      return;
-    }
-  } catch (duplicateErr) {
-    console.warn("Creator-scoped duplicate check could not complete:", duplicateErr);
-  }
-}
-
-var list = getCustomNotesList();
-// Keep other creators' notes and same-title notes. Never delete by title alone.
-var filteredList = list.slice();
-var localDuplicate = filteredList.find(function(existing) {
-var sameCreator = String(existing.creatorEmail || "").toLowerCase() === String(newNote.creatorEmail || "").toLowerCase();
-var sameContent = String(existing.content || "").trim() === String(newNote.content || "").trim();
-return sameCreator && sameContent;
-});
-if (localDuplicate) {
-alert("Aapne yehi note pehle is device par upload kiya hai. Duplicate upload rok diya gaya hai.");
-return;
-}
+// Persist metadata first. The server verifies ownership before issuing a private upload URL.
+var noteUpsert = await sbClient.from("study_notes").upsert([{
+id: newNote.id, creator_id: supaUser.id, moderation_status: "pending", pdf_sha256: creatorPdfHash || null,
+title: newNote.title, category: newNote.category, subject: newNote.subject, language: newNote.language,
+badge: newNote.badge, price: newNote.price, creator: newNote.creator, upi: newNote.upi,
+content: newNote.content, url: newNote.url || "", views: 1, sales: 0, rating: 4.9
+}], { onConflict: "id" }).select("id");
+if (noteUpsert.error) throw new Error("Cloud note details save nahi ho paaye: " + noteUpsert.error.message);
+if (!noteUpsert.data || noteUpsert.data.length !== 1) throw new Error("Cloud note details save confirm nahi hua.");
 
 if (pdfBufferForThisNote) {
-await Promise.race([
-Promise.all([
-savePdfBufferToCache(newNote.id, pdfBufferForThisNote),
-savePdfBufferToCache(newNote.title, pdfBufferForThisNote)
-]),
-new Promise(function(r) { setTimeout(r, 1500); })
-]);
+var cloudUrl = await uploadPdfBufferToCloud(newNote, pdfBufferForThisNote, true);
+if (!cloudUrl) throw new Error("PDF cloud upload confirm nahi hua. Form aur PDF ko dobara try karne ke liye khula rakha hai.");
+newNote.url = cloudUrl;
+} else if (price > 0) {
+throw new Error("Paid note ke liye original PDF zaroori hai.");
 }
 
-filteredList.unshift(newNote);
-saveCustomNotesList(filteredList);
-
-var w = getWalletData();
-if (upi) w.upi = upi;
-saveWalletData(w);
+if (pdfBufferForThisNote) await savePdfBufferToCache(newNote.id, pdfBufferForThisNote);
+var finalList = getCustomNotesList().filter(function(existing) { return existing && existing.id !== newNote.id; });
+finalList.unshift(newNote);
+saveCustomNotesList(finalList);
+var walletData = getWalletData();
+if (upi) walletData.upi = upi;
+saveWalletData(walletData);
 
 lastUploadedPdfBuffer = null;
 rawUploadedNoteText = "";
 fullSanitizedNoteContent = "";
 lastLoadedPdfDoc = null;
-
+window.__fcvPendingNoteDraftId = "";
 renderCustomNotesCards();
 renderCreatorDashboard();
 updateDynamicSEOForNotes();
-closeUploadNotesModal();
-e.target.reset();
+if (form && form.reset) form.reset();
 togglePriceInput();
 filterMainStudyNotes();
+closeUploadNotesModal();
 
-if (submitBtn) {
-submitBtn.disabled = false;
-submitBtn.innerHTML = origBtnText;
-}
-
-if (cloudPublishStatus === "fully-synced") {
-alert("✅ Note publish ho gaya aur PDF cloud par sync ho gaya. Ab ise doosre devices par bhi khola ja sakta hai.");
-} else if (cloudPublishStatus === "metadata-synced") {
-alert("✅ Note listing cloud par save ho gayi. PDF file attach nahi thi; isliye cloud PDF sync ki zaroorat nahi padi.");
-} else if (cloudPublishStatus === "local-only" || cloudPublishStatus === "metadata-sync-failed" || cloudPublishStatus === "cloud-sync-failed") {
-alert("⚠️ Note is device par save ho gaya, lekin cloud sync confirm nahi ho saka. Is device ka local copy available rahega; doosre device par dikhne se pehle cloud sync fix karna hoga.");
-} else {
-alert("⚠️ Note is device par publish ho gaya, lekin PDF cloud sync nahi hua. Doosre device par PDF khulne se pehle dobara sync karna hoga.");
-}
-
-var cloudPublishStatus = "local-only";
-if (sbClient) {
-try {
-var noteUpsertResult = await Promise.race([
-sbClient.from("study_notes").upsert([{
-id: newNote.id,
-creator_id: (sbClient.auth && (await sbClient.auth.getUser()).data.user) ? (await sbClient.auth.getUser()).data.user.id : null,
-moderation_status: "pending",
-pdf_sha256: creatorPdfHash || null,
-title: newNote.title,
-category: newNote.category,
-subject: newNote.subject,
-language: newNote.language,
-badge: newNote.badge,
-price: newNote.price,
-creator: newNote.creator,
-upi: newNote.upi,
-content: newNote.content,
-url: newNote.url || "",
-views: newNote.views || 1,
-sales: newNote.sales || 0,
-rating: 4.9
-}], { onConflict: "id" }),
-new Promise(function(resolve) { setTimeout(function() { resolve({ error: { message: "Cloud metadata sync timed out" } }); }, 10000); })
-]);
-if (noteUpsertResult && !noteUpsertResult.error) {
-cloudPublishStatus = "metadata-synced";
-if (upi) {
-var walletResult = await Promise.race([
-sbClient.from("creator_wallets").upsert([{ upi: upi, creator_name: creator }], { onConflict: "upi" }),
-new Promise(function(resolve) { setTimeout(function() { resolve({ error: { message: "Creator wallet sync timed out" } }); }, 5000); })
-]);
-if (walletResult && walletResult.error) console.warn("Creator wallet cloud sync failed:", walletResult.error);
-}
-if (pdfBufferForThisNote) {
-var uploadedPdfUrl = await uploadPdfBufferToCloud(newNote, pdfBufferForThisNote, true);
-if (uploadedPdfUrl) cloudPublishStatus = "fully-synced";
-else cloudPublishStatus = "pdf-sync-failed";
-} else if (extUrl) {
-cloudPublishStatus = "fully-synced";
-}
-} else {
-cloudPublishStatus = "metadata-sync-failed";
-console.warn("Study note cloud metadata sync failed:", noteUpsertResult && noteUpsertResult.error);
-}
-} catch (cloudErr) {
-cloudPublishStatus = "cloud-sync-failed";
-console.warn("Study note cloud sync failed:", cloudErr);
-}
-}
+if (price > 0) showCloudSyncToast("✅ Paid PDF private cloud mein verify hokar save ho gaya. Admin approval ke baad Checkout active hoga.", true);
+else if (pdfBufferForThisNote) showCloudSyncToast("✅ PDF cloud par verify hokar save ho gaya.", true);
+else showCloudSyncToast("✅ Note details cloud par save ho gayi.", true);
 } catch (err) {
-if (submitBtn) {
-submitBtn.disabled = false;
-submitBtn.innerHTML = origBtnText;
-}
-alert("⚠️ Note publish karne mein error aaya: " + (err.message || "Please try again."));
+console.error("saveCustomNote failed:", err);
+alert("⚠️ Publish/Upload mein dikkat: " + (err && err.message ? err.message : "Please try again. PDF aur form abhi clear nahi kiye gaye hain."));
 } finally {
 window.__fcvNotePublishLock = false;
 if (submitBtn) {
-  submitBtn.disabled = false;
-  if (submitBtn.innerHTML.indexOf("Publishing Note") >= 0) submitBtn.innerHTML = origBtnText;
+submitBtn.disabled = false;
+if (submitBtn.innerHTML.indexOf("Saving PDF") >= 0 || submitBtn.innerHTML.indexOf("Publishing Note") >= 0) submitBtn.innerHTML = origBtnText;
 }
 }
 }
-
 function renderCustomNotesCards() {
 var oldCards = document.querySelectorAll(".custom-uploaded-card");
 for (var i = 0; i < oldCards.length; i++) {
