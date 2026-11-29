@@ -143,7 +143,7 @@ module.exports = async function handler(req, res) {
       if (buyerId) {
         await fetch(env("SUPABASE_URL") + "/auth/v1/admin/users/" + encodeURIComponent(buyerId), {
           method: "DELETE",
-          headers: { apikey: env("SUPABASE_SERVICE_ROLE_KEY"), Authorization: "Bearer " + env("SUPABASE_SERVICE_ROLE_KEY") }
+          headers: { apikey: supabaseServiceKey(), Authorization: "Bearer " + supabaseServiceKey() }
         });
       }
     } catch (cleanupError) {
