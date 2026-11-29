@@ -23,6 +23,12 @@ module.exports = async function handler(req, res) {
       serviceRoleClaim === "service_role" ? "legacy_service_role_jwt" :
       serviceRoleClaim === "anon" ? "legacy_anon_jwt" : "unrecognized";
     const mode = keyId.startsWith("rzp_live_") ? "live" : keyId.startsWith("rzp_test_") ? "test" : "unknown";
+    let adminKeyAccess = false;
+    try {
+      // A row-limited read verifies that the server key can access a private table without exposing its data.
+      await supabaseAdmin("marketplace_entitlements?select=id&limit=1");
+      adminKeyAccess = true;
+    } catch (_) {}
     return json(res, 200, {
       environment,
       razorpay: {
@@ -38,7 +44,8 @@ module.exports = async function handler(req, res) {
         service_role_key_configured: Boolean(serviceRole),
         service_role_format: serviceRoleFormat,
         service_role_claim: serviceRoleClaim || (serviceRole.startsWith("sb_secret_") ? "opaque_secret_key" : "unrecognized"),
-        service_role_valid: serviceRoleFormat === "new_secret_key" || serviceRoleFormat === "legacy_service_role_jwt"
+        service_role_valid: (serviceRoleFormat === "new_secret_key" || serviceRoleFormat === "legacy_service_role_jwt") && adminKeyAccess,
+        entitlements_table_access: adminKeyAccess
       }
     });
   }
