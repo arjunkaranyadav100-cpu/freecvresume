@@ -56,8 +56,8 @@ module.exports = async function handler(req, res) {
 
     let marketplaceReady = false;
     if (savedRows[0].moderation_status === "approved") {
-      const result = await setPaidProductState(savedRows[0], true);
-      marketplaceReady = result.ready;
+      const product = await setPaidProductState(savedRows[0], true);
+      marketplaceReady = product.ready;
     }
     return json(res, 200, {
       saved: true,
