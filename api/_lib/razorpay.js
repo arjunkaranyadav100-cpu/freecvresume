@@ -23,7 +23,7 @@ async function supabaseUser(token) {
 // Supabase legacy service_role keys are JWTs and require both headers.
 // New sb_secret_* keys are opaque and must be sent only in the apikey header.
 function supabaseServiceHeaders(extraHeaders = {}) {
-  const serviceKey = env("SUPABASE_SERVICE_ROLE_KEY");
+  const serviceKey = env("SUPABASE_SERVICE_ROLE_KEY").trim();
   const headers = {
     "Content-Type": "application/json",
     ...(extraHeaders || {}),
