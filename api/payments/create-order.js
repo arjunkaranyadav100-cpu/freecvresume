@@ -1,27 +1,26 @@
 const { json, env, getBearer, supabaseUser, supabaseAdmin, verifyPrivatePdfSignature } = require("../_lib/razorpay");
 
-function tokenRole(value) {
-  try {
-    const parts = String(value || "").split(".");
-    if (parts.length !== 3) return null;
-    const payload = JSON.parse(Buffer.from(parts[1], "base64url").toString("utf8"));
-    return payload && typeof payload.role === "string" ? payload.role : null;
-  } catch (_) {
-    return null;
-  }
-}
-
 module.exports = async function handler(req, res) {
-  // Safe read-only diagnostics; exposes configuration status only, never credential values.
+  // Diagnostics are restricted to signed-in admins and return only boolean status.
   if (req.method === "GET" && String((req.query || {}).diagnostics || "") === "1") {
+    try {
+      const token = getBearer(req);
+      if (!token) return json(res, 404, { error: "Not found." });
+      const user = await supabaseUser(token);
+      if (!user || !user.id) return json(res, 404, { error: "Not found." });
+      const profiles = await supabaseAdmin(
+        "profiles?select=role&id=eq." + encodeURIComponent(user.id) + "&limit=1"
+      );
+      if (!Array.isArray(profiles) || !profiles.length || profiles[0].role !== "admin") {
+        return json(res, 404, { error: "Not found." });
+      }
+    } catch (_) {
+      return json(res, 503, { error: "Diagnostics unavailable." });
+    }
     const environment = process.env.VERCEL_ENV || "unknown";
     const keyId = String(process.env.RAZORPAY_KEY_ID || "").trim();
     const expectedPrefix = environment === "production" ? "rzp_live_" : environment === "preview" ? "rzp_test_" : "";
     const serviceRole = String(process.env.SUPABASE_SERVICE_ROLE_KEY || "").trim();
-    const serviceRoleClaim = tokenRole(serviceRole);
-    const serviceRoleFormat = serviceRole.startsWith("sb_secret_") ? "new_secret_key" :
-      serviceRoleClaim === "service_role" ? "legacy_service_role_jwt" :
-      serviceRoleClaim === "anon" ? "legacy_anon_jwt" : "unrecognized";
     const mode = keyId.startsWith("rzp_live_") ? "live" : keyId.startsWith("rzp_test_") ? "test" : "unknown";
     let adminKeyAccess = false;
     try {
@@ -33,20 +32,16 @@ module.exports = async function handler(req, res) {
       environment,
       razorpay: {
         key_configured: Boolean(keyId),
-        key_id_prefix: keyId.slice(0, 8),
         mode,
         mode_matches_environment: expectedPrefix ? keyId.startsWith(expectedPrefix) : null,
-        secret_configured: Boolean(process.env.RAZORPAY_KEY_SECRET),
-        webhook_secret_configured: Boolean(process.env.RAZORPAY_WEBHOOK_SECRET)
+        secret_configured: Boolean(String(process.env.RAZORPAY_KEY_SECRET || "").trim()),
+        webhook_secret_configured: Boolean(String(process.env.RAZORPAY_WEBHOOK_SECRET || "").trim())
       },
       supabase: {
         url_configured: Boolean(process.env.SUPABASE_URL),
         anon_key_configured: Boolean(process.env.SUPABASE_ANON_KEY),
         service_role_key_configured: Boolean(serviceRole),
-        service_role_key_length: serviceRole.length,
-        service_role_format: serviceRoleFormat,
-        service_role_claim: serviceRoleClaim || (serviceRole.startsWith("sb_secret_") ? "opaque_secret_key" : "unrecognized"),
-        service_role_valid: (serviceRoleFormat === "new_secret_key" || serviceRoleFormat === "legacy_service_role_jwt") && adminKeyAccess,
+        service_role_valid: Boolean(serviceRole) && adminKeyAccess,
         entitlements_table_access: adminKeyAccess
       }
     });
@@ -67,7 +62,7 @@ module.exports = async function handler(req, res) {
       return json(res, 503, { error: "Razorpay key mode does not match this deployment. No order was created." });
     }
     // Production orders stay disabled until the Live webhook signature is configured.
-    if (process.env.VERCEL_ENV === "production" && !process.env.RAZORPAY_WEBHOOK_SECRET) {
+    if (process.env.VERCEL_ENV === "production" && !String(process.env.RAZORPAY_WEBHOOK_SECRET || "").trim()) {
       return json(res, 503, { error: "Live payment webhook is not configured yet. No order was created." });
     }
 
@@ -83,6 +78,13 @@ module.exports = async function handler(req, res) {
       return json(res, 404, { error: "This note is not approved for secure PDF delivery and checkout yet." });
     }
     const product = products[0];
+    const existingEntitlements = await supabaseAdmin(
+      "marketplace_entitlements?select=id&buyer_user_id=eq." + encodeURIComponent(user.id) +
+      "&note_id=eq." + encodeURIComponent(noteId) + "&limit=1"
+    );
+    if (Array.isArray(existingEntitlements) && existingEntitlements.length) {
+      return json(res, 409, { error: "You already have access to this note.", entitled: true });
+    }
     const amount = Number(product.amount_paise);
     if (!Number.isSafeInteger(amount) || amount < 100) {
       return json(res, 400, { error: "Invalid product price configuration." });

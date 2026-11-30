@@ -17,7 +17,9 @@ module.exports = async function handler(req, res) {
       eventIdPresent: Boolean(eventId)
     });
 
-    const expected = crypto.createHmac("sha256", env("RAZORPAY_WEBHOOK_SECRET")).update(raw).digest("hex");
+    const webhookSecret = env("RAZORPAY_WEBHOOK_SECRET").trim();
+    if (!webhookSecret) throw new Error("Missing server environment variable: RAZORPAY_WEBHOOK_SECRET");
+    const expected = crypto.createHmac("sha256", webhookSecret).update(raw).digest("hex");
     if (!safeEqual(expected, received)) {
       console.warn("[razorpay-webhook] signature_rejected", {
         eventIdPresent: Boolean(eventId),
@@ -48,7 +50,15 @@ module.exports = async function handler(req, res) {
       // Record every failure event, but never downgrade an order already marked paid.
       await supabaseAdmin("rpc/record_marketplace_webhook_event", {
         method: "POST",
-        body: JSON.stringify({ p_event_id: eventId, p_event_type: event.event, p_payload: event })
+        body: JSON.stringify({
+          p_event_id: eventId,
+          p_event_type: event.event,
+          p_payload: {
+            order_id: payment.order_id,
+            payment_id: payment.id || null,
+            error_code: payment.error_code || null
+          }
+        })
       });
       await supabaseAdmin(
         "marketplace_orders?razorpay_order_id=eq." + encodeURIComponent(payment.order_id) + "&status=eq.created",
@@ -62,7 +72,7 @@ module.exports = async function handler(req, res) {
     } else {
       await supabaseAdmin("rpc/record_marketplace_webhook_event", {
         method: "POST",
-        body: JSON.stringify({ p_event_id: eventId, p_event_type: event.event || "unknown", p_payload: event })
+        body: JSON.stringify({ p_event_id: eventId, p_event_type: event.event || "unknown", p_payload: {} })
       });
       console.info("[razorpay-webhook] processed", {
         eventId,

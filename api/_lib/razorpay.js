@@ -84,7 +84,7 @@ async function verifyPrivatePdfSignature(path) {
     prefix.subarray(0, 5).equals(Buffer.from("%PDF-", "ascii"));
 }
 function razorpaySignature(orderId, paymentId) {
-  return crypto.createHmac("sha256", env("RAZORPAY_KEY_SECRET"))
+  return crypto.createHmac("sha256", env("RAZORPAY_KEY_SECRET").trim())
     .update(orderId + "|" + paymentId).digest("hex");
 }
 function safeEqual(a, b) {
