@@ -116,6 +116,15 @@ module.exports = async function handler(req, res) {
       return json(res, 409, { error: "The private PDF is missing or invalid. No payment order was created." });
     }
 
+    // Reuse an active/failed order so repeated clicks and payment retries do not create a second payable order.
+    const reusableOrder = await findReusableOrder(noteId, user.id, amount, currency, keyId, keySecret, product.title);
+    if (reusableOrder) {
+      if (reusableOrder.conflict) {
+        return json(res, 409, { error: "An earlier payment order could not be safely reused. No new order was created." });
+      }
+      return json(res, 200, reusableOrder);
+    }
+
     const receipt = "fcv_" + cryptoRandomId();
     const rpResponse = await fetch("https://api.razorpay.com/v1/orders", {
       method: "POST",
@@ -131,16 +140,23 @@ module.exports = async function handler(req, res) {
       return json(res, 502, { error: "Payment provider could not create the order. No payment was taken." });
     }
 
-    await supabaseAdmin("rpc/create_marketplace_order", {
-      method: "POST",
-      body: JSON.stringify({
-        p_razorpay_order_id: rpOrder.id,
-        p_note_id: noteId,
-        p_buyer_user_id: user.id,
-        p_amount_paise: amount,
-        p_currency: currency
-      })
-    });
+    try {
+      await supabaseAdmin("rpc/create_marketplace_order", {
+        method: "POST",
+        body: JSON.stringify({
+          p_razorpay_order_id: rpOrder.id,
+          p_note_id: noteId,
+          p_buyer_user_id: user.id,
+          p_amount_paise: amount,
+          p_currency: currency
+        })
+      });
+    } catch (error) {
+      // A concurrent checkout may have won the reservation lock. Return that order rather than exposing this orphaned provider order.
+      const winner = await findReusableOrder(noteId, user.id, amount, currency, keyId, keySecret, product.title);
+      if (winner && !winner.conflict) return json(res, 200, winner);
+      throw error;
+    }
 
     return json(res, 200, {
       order_id: rpOrder.id, amount: rpOrder.amount, currency: rpOrder.currency,
@@ -151,6 +167,45 @@ module.exports = async function handler(req, res) {
     return json(res, 503, { error: "Secure checkout is temporarily unavailable. No payment was taken." });
   }
 };
+
+async function findReusableOrder(noteId, buyerId, amount, currency, keyId, keySecret, productTitle) {
+  const rows = await supabaseAdmin(
+    "marketplace_orders?select=razorpay_order_id,amount_paise,currency,status&buyer_user_id=eq." +
+    encodeURIComponent(buyerId) + "&note_id=eq." + encodeURIComponent(noteId) +
+    "&status=in.(created,failed)&order=created_at.desc&limit=1"
+  );
+  if (!Array.isArray(rows) || !rows.length) return null;
+
+  const orderId = String(rows[0].razorpay_order_id || "");
+  if (!orderId || Number(rows[0].amount_paise) !== amount || String(rows[0].currency).toUpperCase() !== currency) {
+    return { conflict: true };
+  }
+
+  const response = await fetch("https://api.razorpay.com/v1/orders/" + encodeURIComponent(orderId), {
+    headers: { Authorization: "Basic " + Buffer.from(keyId + ":" + keySecret).toString("base64") }
+  });
+  let providerOrder = {};
+  try { providerOrder = await response.json(); } catch (_) {}
+  if (!response.ok ||
+      providerOrder.id !== orderId ||
+      Number(providerOrder.amount) !== amount ||
+      String(providerOrder.currency || "").toUpperCase() !== currency ||
+      !providerOrder.notes ||
+      String(providerOrder.notes.note_id || "") !== noteId ||
+      String(providerOrder.notes.buyer_user_id || "") !== buyerId ||
+      !["created", "attempted"].includes(providerOrder.status)) {
+    return { conflict: true };
+  }
+
+  return {
+    order_id: orderId,
+    amount: providerOrder.amount,
+    currency: providerOrder.currency,
+    key_id: keyId,
+    product_title: productTitle,
+    reused: true
+  };
+}
 
 function cryptoRandomId() {
   return require("crypto").randomBytes(8).toString("hex");
