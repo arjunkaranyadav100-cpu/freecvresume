@@ -540,9 +540,9 @@ class="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-extrabold text-x
   <p id="adminModerationMessage" class="text-xs text-slate-600">Loading pending notes…</p>
   <div id="paymentTestFixturePanel" class="mt-3 rounded-xl border border-indigo-300 bg-indigo-50 p-3 space-y-2">
   <div class="font-black text-indigo-900 text-sm">🧪 Preview-only Payment Test</div>
-  <p class="text-xs text-indigo-800">Creates a hidden ₹1 test note, private PDF and two Razorpay Test Mode orders (one success, one failure). Nothing is published to Production.</p>
+  <p class="text-xs text-indigo-800">Creates a hidden ₹1 test note and private PDF, then runs one Razorpay Test Mode purchase through verification, entitlement and PDF download. Nothing is published to Production.</p>
   <div class="flex flex-wrap gap-2">
-    <button type="button" id="btnStartPaymentTestFixture"  class="rounded-lg bg-indigo-700 text-white text-xs font-bold px-3 py-2">Run ₹1 Test (Success + Failure)</button>
+    <button type="button" id="btnStartPaymentTestFixture"  class="rounded-lg bg-indigo-700 text-white text-xs font-bold px-3 py-2">Run ₹1 Purchase + PDF Test</button>
     <button type="button" id="btnCleanupPaymentTestFixture"  style="display:none" class="rounded-lg bg-rose-700 text-white text-xs font-bold px-3 py-2">Clean Up Test Data</button>
   </div>
   <p id="paymentTestFixtureStatus" class="text-xs text-indigo-900" aria-live="polite">No test fixture created.</p>
@@ -2555,7 +2555,7 @@ var cleanBtn=document.getElementById("btnCleanupPaymentTestFixture");
 var acc=getActiveCreatorAccount();
 if(!acc||acc.role!=="admin"){alert("Admin permission required.");return;}
 if(!sbClient){alert("Supabase connection is unavailable. Refresh and sign in again.");return;}
-if(!confirm("Preview-only test: create a hidden ₹1 note and run two simulated Test Mode payments (one success, one failure)? No real money will be charged."))return;
+if(!confirm("Preview-only test: create a hidden ₹1 note and run one simulated Test Mode purchase through PDF delivery? No real money will be charged."))return;
 runBtn.disabled=true;
 if(cleanBtn)cleanBtn.style.display="none";
 try{
@@ -2574,10 +2574,7 @@ if(!createResponse.ok||fixture.created!==true||!fixture.buyer_access_token)throw
 window.__fcvTestFixtureNoteId=fixture.note_id;
 try{localStorage.setItem("fcv_test_fixture_note_id_v1",fixture.note_id);}catch(e){}
 var buyerToken=fixture.buyer_access_token;
-statusEl.textContent="Private PDF verified. Creating two ₹1 orders via the normal buyer checkout API…";
-var orders=[];
-for(var i=0;i<2;i++){
-var paymentCase=i===0?"captured":"failed";
+statusEl.textContent="Private PDF verified. Creating one ₹1 order via the normal buyer checkout API…";
 var orderResponse=await fetch("/api/payments/create-order",{
 method:"POST",
 headers:{"Content-Type":"application/json","Authorization":"Bearer "+buyerToken},
@@ -2585,22 +2582,16 @@ body:JSON.stringify({note_id:fixture.note_id})
 });
 var orderData=await orderResponse.json();
 if(!orderResponse.ok||!orderData.order_id||orderData.amount!==100||orderData.currency!=="INR")throw new Error(orderData.error||"Normal checkout order creation failed.");
-orders.push({payment_case:paymentCase,order_id:orderData.order_id,amount:orderData.amount,currency:orderData.currency,key_id:orderData.key_id});
-}
+var testOrder={payment_case:"captured",order_id:orderData.order_id,amount:orderData.amount,currency:orderData.currency,key_id:orderData.key_id};
 await loadPaymentTestCheckoutScript();
-statusEl.textContent="First ₹1 Test Mode order is ready. Select the Success path in Razorpay Checkout.";
-var successResult=await runOnePaymentTestOrder(fixture,orders[0],buyerToken,adminToken,statusEl);
+statusEl.textContent="One ₹1 Test Mode order is ready. Select the Success path in Razorpay Checkout.";
+var successResult=await runOnePaymentTestOrder(fixture,testOrder,buyerToken,adminToken,statusEl);
 if(!successResult.verified||!successResult.webhook_received||successResult.order_status!=="paid"||successResult.entitlement_count<1||!successResult.private_pdf_downloaded){
 throw new Error("Success payment, entitlement, private PDF download or captured webhook could not be fully verified.");
 }
-statusEl.textContent="Success test passed: normal verify, entitlement and private PDF delivery confirmed. Now select Failure in the second mock payment.";
-var failureResult=await runOnePaymentTestOrder(fixture,orders[1],buyerToken,adminToken,statusEl);
-if(!failureResult.webhook_received||failureResult.order_status!=="failed"){
-throw new Error("Failure event was not confirmed by payment.failed webhook and failed order handling.");
-}
-statusEl.textContent="Both Test Mode checks passed: captured → paid + entitlement + private PDF; failed → failed order. Hidden fixture retained until cleanup.";
+statusEl.textContent="Preview Test Mode purchase passed: captured → paid + entitlement + private PDF. Hidden fixture retained until cleanup.";
 if(cleanBtn)cleanBtn.style.display="inline-block";
-alert("Dono Razorpay Test Mode checks successful. Temporary test data abhi retained hai; cleanup button se sab hata denge.");
+alert("Razorpay Test Mode purchase, entitlement aur private PDF download successful. Temporary test data cleanup button se hata sakte hain.");
 }catch(error){
 statusEl.textContent="Test stopped: "+(error.message||"Unknown error")+". Test fixture, if created, is retained for inspection and cleanup.";
 if(cleanBtn&&window.__fcvTestFixtureNoteId)cleanBtn.style.display="inline-block";

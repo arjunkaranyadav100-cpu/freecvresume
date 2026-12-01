@@ -1,0 +1,284 @@
+const assert = require("node:assert/strict");
+const crypto = require("node:crypto");
+const fs = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
+const { EventEmitter } = require("node:events");
+const { afterEach, beforeEach, test } = require("node:test");
+
+const originalFetch = global.fetch;
+const originalEnv = {};
+const envNames = [
+  "SUPABASE_URL", "SUPABASE_ANON_KEY", "SUPABASE_SERVICE_ROLE_KEY",
+  "RAZORPAY_KEY_ID", "RAZORPAY_KEY_SECRET", "RAZORPAY_WEBHOOK_SECRET", "VERCEL_ENV"
+];
+
+beforeEach(() => {
+  for (const name of envNames) originalEnv[name] = process.env[name];
+  Object.assign(process.env, {
+    SUPABASE_URL: "https://supabase.test",
+    SUPABASE_ANON_KEY: "anon-test-key",
+    SUPABASE_SERVICE_ROLE_KEY: "service-role-test-key",
+    RAZORPAY_KEY_ID: "rzp_test_key",
+    RAZORPAY_KEY_SECRET: "razorpay-test-secret",
+    RAZORPAY_WEBHOOK_SECRET: "webhook-test-secret",
+    VERCEL_ENV: "preview"
+  });
+});
+
+afterEach(() => {
+  global.fetch = originalFetch;
+  for (const name of envNames) {
+    if (originalEnv[name] === undefined) delete process.env[name];
+    else process.env[name] = originalEnv[name];
+  }
+});
+
+function response(status, body) {
+  const text = typeof body === "string" ? body : JSON.stringify(body);
+  return {
+    status,
+    ok: status >= 200 && status < 300,
+    async json() { return text ? JSON.parse(text) : {}; },
+    async text() { return text; }
+  };
+}
+
+function mockResponse() {
+  return {
+    statusCode: 0,
+    headers: {},
+    body: undefined,
+    status(code) { this.statusCode = code; return this; },
+    setHeader(name, value) { this.headers[name] = value; return this; },
+    send(body) { this.body = body; return this; }
+  };
+}
+
+function req(method, { headers = {}, body = {}, query = {} } = {}) {
+  return { method, headers, body, query };
+}
+
+function authResponse(url, options) {
+  assert.equal(url, "https://supabase.test/auth/v1/user");
+  assert.equal(options.headers.Authorization, "Bearer buyer-access-token");
+  return response(200, { id: "buyer-123" });
+}
+
+test("payment verification completes only a captured provider payment for the authenticated buyer", async () => {
+  const orderId = "order_test_123";
+  const paymentId = "pay_test_123";
+  const signature = crypto.createHmac("sha256", "razorpay-test-secret")
+    .update(orderId + "|" + paymentId).digest("hex");
+  const calls = [];
+  global.fetch = async (url, options = {}) => {
+    calls.push({ url: String(url), options });
+    if (String(url).endsWith("/auth/v1/user")) return authResponse(url, options);
+    if (String(url).includes("/v1/payments/" + paymentId)) {
+      return response(200, { id: paymentId, order_id: orderId, status: "captured", currency: "INR", amount: 100 });
+    }
+    if (String(url).endsWith("/rpc/complete_marketplace_payment")) return response(200, { verified: true });
+    throw new Error("Unexpected fetch: " + url);
+  };
+
+  const handler = require("../api/payments/verify");
+  const res = mockResponse();
+  await handler(req("POST", {
+    headers: { authorization: "Bearer buyer-access-token" },
+    body: { razorpay_order_id: orderId, razorpay_payment_id: paymentId, razorpay_signature: signature }
+  }), res);
+
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.verified, true);
+  const completion = calls.find(call => call.url.endsWith("/rpc/complete_marketplace_payment"));
+  assert.ok(completion, "captured payment must reach the database completion RPC");
+  assert.equal(JSON.parse(completion.options.body).p_buyer_user_id, "buyer-123");
+  assert.equal(JSON.parse(completion.options.body).p_amount_paise, 100);
+});
+
+test("payment verification keeps the PDF locked when Razorpay has not captured payment", async () => {
+  const orderId = "order_test_456";
+  const paymentId = "pay_test_456";
+  const signature = crypto.createHmac("sha256", "razorpay-test-secret")
+    .update(orderId + "|" + paymentId).digest("hex");
+  let completionCalled = false;
+  global.fetch = async (url, options = {}) => {
+    if (String(url).endsWith("/auth/v1/user")) return authResponse(url, options);
+    if (String(url).includes("/v1/payments/" + paymentId)) {
+      return response(200, { id: paymentId, order_id: orderId, status: "authorized", currency: "INR", amount: 100 });
+    }
+    if (String(url).endsWith("/rpc/complete_marketplace_payment")) completionCalled = true;
+    throw new Error("Unexpected fetch: " + url);
+  };
+
+  const handler = require("../api/payments/verify");
+  const res = mockResponse();
+  await handler(req("POST", {
+    headers: { authorization: "Bearer buyer-access-token" },
+    body: { razorpay_order_id: orderId, razorpay_payment_id: paymentId, razorpay_signature: signature }
+  }), res);
+
+  assert.equal(res.statusCode, 409);
+  assert.equal(completionCalled, false);
+});
+
+test("private PDF download requires an entitlement and signs only the stored private path", async () => {
+  const calls = [];
+  global.fetch = async (url, options = {}) => {
+    calls.push({ url: String(url), options });
+    if (String(url).endsWith("/auth/v1/user")) return authResponse(url, options);
+    if (String(url).includes("marketplace_entitlements?")) return response(200, [{ id: "grant-1" }]);
+    if (String(url).includes("study_notes?")) return response(200, [{ storage_path: "123e4567-e89b-12d3-a456-426614174000/custom-note-paid.pdf" }]);
+    if (String(url).includes("/storage/v1/object/sign/paid-notes-private/")) {
+      return response(200, { signedURL: "/object/sign/paid-notes-private/test?token=signed" });
+    }
+    throw new Error("Unexpected fetch: " + url);
+  };
+
+  const handler = require("../api/payments/private-download");
+  const res = mockResponse();
+  await handler(req("GET", {
+    headers: { authorization: "Bearer buyer-access-token" },
+    query: { note_id: "custom-note-paid" }
+  }), res);
+
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.url, "https://supabase.test/storage/v1/object/sign/paid-notes-private/test?token=signed");
+  const signCall = calls.find(call => call.url.includes("/storage/v1/object/sign/"));
+  assert.ok(signCall.url.endsWith("123e4567-e89b-12d3-a456-426614174000/custom-note-paid.pdf"));
+  assert.equal(JSON.parse(signCall.options.body).expiresIn, 120);
+});
+
+test("private PDF download refuses users without a matching purchase entitlement", async () => {
+  let signCalled = false;
+  global.fetch = async (url, options = {}) => {
+    if (String(url).endsWith("/auth/v1/user")) return authResponse(url, options);
+    if (String(url).includes("marketplace_entitlements?")) return response(200, []);
+    if (String(url).includes("/storage/v1/object/sign/")) signCalled = true;
+    throw new Error("Unexpected fetch: " + url);
+  };
+
+  const handler = require("../api/payments/private-download");
+  const res = mockResponse();
+  await handler(req("GET", {
+    headers: { authorization: "Bearer buyer-access-token" },
+    query: { note_id: "custom-note-paid" }
+  }), res);
+
+  assert.equal(res.statusCode, 403);
+  assert.equal(signCalled, false);
+});
+
+test("webhook rejects an invalid signature before writing purchase records", async () => {
+  let databaseCalled = false;
+  global.fetch = async (url, options = {}) => {
+    if (String(url).includes("/rest/v1/")) databaseCalled = true;
+    throw new Error("Unexpected fetch: " + url);
+  };
+  const handler = require("../api/payments/webhook");
+  const request = new EventEmitter();
+  request.method = "POST";
+  request.headers = { "x-razorpay-event-id": "evt_test_invalid", "x-razorpay-signature": "bad-signature" };
+  const res = mockResponse();
+  const body = Buffer.from(JSON.stringify({ event: "payment.captured" }));
+  const pending = handler(request, res);
+  request.emit("data", body);
+  request.emit("end");
+  await pending;
+
+  assert.equal(res.statusCode, 400);
+  assert.equal(databaseCalled, false);
+});
+
+test("captured webhook records the event and delegates payment completion to Supabase", async () => {
+  const eventId = "evt_test_captured";
+  const raw = Buffer.from(JSON.stringify({
+    event: "payment.captured",
+    payload: { payment: { entity: {
+      id: "pay_test_captured", order_id: "order_test_captured", status: "captured", currency: "INR", amount: 100
+    } } }
+  }));
+  const signature = crypto.createHmac("sha256", "webhook-test-secret").update(raw).digest("hex");
+  let rpcRequest;
+  global.fetch = async (url, options = {}) => {
+    if (String(url).endsWith("/rpc/complete_marketplace_payment_webhook")) {
+      rpcRequest = JSON.parse(options.body);
+      return response(200, { verified: true });
+    }
+    throw new Error("Unexpected fetch: " + url);
+  };
+
+  const handler = require("../api/payments/webhook");
+  const request = new EventEmitter();
+  request.method = "POST";
+  request.headers = { "x-razorpay-event-id": eventId, "x-razorpay-signature": signature };
+  const res = mockResponse();
+  const pending = handler(request, res);
+  request.emit("data", raw);
+  request.emit("end");
+  await pending;
+
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(rpcRequest, {
+    p_event_id: eventId,
+    p_razorpay_order_id: "order_test_captured",
+    p_razorpay_payment_id: "pay_test_captured",
+    p_amount_paise: 100
+  });
+});
+
+test("failed webhook records the failure and only marks a still-created order failed", async () => {
+  const eventId = "evt_test_failed";
+  const raw = Buffer.from(JSON.stringify({
+    event: "payment.failed",
+    payload: { payment: { entity: {
+      id: "pay_test_failed", order_id: "order_test_failed", error_code: "BAD_REQUEST_ERROR"
+    } } }
+  }));
+  const signature = crypto.createHmac("sha256", "webhook-test-secret").update(raw).digest("hex");
+  const calls = [];
+  global.fetch = async (url, options = {}) => {
+    calls.push({ url: String(url), options });
+    if (String(url).endsWith("/rpc/record_marketplace_webhook_event")) return response(200, null);
+    if (String(url).includes("/marketplace_orders?razorpay_order_id=eq.")) return response(204, "");
+    throw new Error("Unexpected fetch: " + url);
+  };
+
+  const handler = require("../api/payments/webhook");
+  const request = new EventEmitter();
+  request.method = "POST";
+  request.headers = { "x-razorpay-event-id": eventId, "x-razorpay-signature": signature };
+  const res = mockResponse();
+  const pending = handler(request, res);
+  request.emit("data", raw);
+  request.emit("end");
+  await pending;
+
+  assert.equal(res.statusCode, 200);
+  const patch = calls.find(call => call.url.includes("/marketplace_orders?razorpay_order_id=eq."));
+  assert.ok(patch.url.includes("&status=eq.created"));
+  const patchBody = JSON.parse(patch.options.body);
+  assert.equal(patchBody.status, "failed");
+  assert.ok(Number.isFinite(Date.parse(patchBody.updated_at)));
+});
+
+test("Preview purchase harness creates only one order per fixture before checkout", () => {
+  const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
+  const start = html.indexOf("async function startRazorpayPreviewTest()");
+  const end = html.indexOf("async function cleanupRazorpayPreviewTest()", start);
+  assert.ok(start >= 0 && end > start, "Preview test function should exist");
+  const source = html.slice(start, end);
+  assert.equal((source.match(/\/api\/payments\/create-order/g) || []).length, 1);
+  assert.doesNotMatch(source, /orders\[1\]|Failure in the second mock payment/);
+});
+
+test("edited browser scripts remain syntactically valid JavaScript", () => {
+  for (const filename of ["index.html", "payment-test-preview.html"]) {
+    const html = fs.readFileSync(path.join(__dirname, "..", filename), "utf8");
+    const scripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)];
+    for (const [, attributes, source] of scripts) {
+      if (/\bsrc\s*=/.test(attributes) || /application\/ld\+json/i.test(attributes)) continue;
+      new vm.Script(source, { filename });
+    }
+  }
+});

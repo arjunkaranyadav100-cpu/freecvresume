@@ -14,7 +14,7 @@ Add these in Vercel Project → Settings → Environment Variables (Preview firs
 Use Razorpay Test Mode keys first. Never commit secrets to GitHub.
 
 ## Supabase
-1. Review and run `supabase/migrations/202611270001_marketplace_payments.sql` in Supabase SQL Editor.
+1. Use the ordered, timestamped files in `supabase/migrations/` as the canonical schema history. The marketplace foundation is `20261128025107_marketplace_payments_foundation.sql` and depends on earlier migrations. Before applying changes, compare the local migration versions with the Supabase migration ledger; never rerun an already-applied migration or apply the marketplace foundation out of order.
 2. Populate `marketplace_products` only from an admin-controlled publishing workflow. `id` must match the note ID used by the site; amount is in paise (₹10 = 1000); creator_user_id must be a Supabase Auth UUID. Keep `active=false` and `delivery_ready=false` until the PDF is in private storage and an authenticated server-side delivery endpoint checks the buyer's entitlement. The create-order API refuses products unless both flags are true.
 3. The current localStorage creator login is NOT accepted by these payment APIs. Buyers must sign in with Supabase Auth and send its access token as a Bearer token.
 4. Do not activate product rows until secure PDF storage/entitlement checks prevent direct public-URL sharing.
