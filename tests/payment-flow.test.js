@@ -122,6 +122,22 @@ test("Preview test page obtains Supabase configuration from the Preview-only end
   assert.doesNotMatch(html, /SUPABASE_ANON_KEY\s*=\s*["']sb_publishable_/);
 });
 
+test("Preview payment controls require verified Admin login and support account recovery", () => {
+  const html = fs.readFileSync(path.join(__dirname, "..", "payment-test-preview.html"), "utf8");
+  assert.match(html, /id="admin-login-form"/);
+  assert.match(html, /id="admin-email"[^>]+type="email"/);
+  assert.match(html, /id="admin-password"[^>]+type="password"/);
+  assert.match(html, /signInWithPassword\(/);
+  assert.match(html, /auth\.resend\(\{type:"signup"/);
+  assert.match(html, /resetPasswordForEmail\(/);
+  assert.match(html, /auth\.updateUser\(\{password:password\}\)/);
+  assert.match(html, /email_confirmed_at/);
+  assert.match(html, /profiles\.role = admin/);
+  assert.match(html, /PASSWORD_RECOVERY/);
+  assert.match(html, /auth-actions/);
+  assert.match(html, /id="test-controls" class="row hidden"/);
+});
+
 test("payment verification completes only a captured provider payment for the authenticated buyer", async () => {
   const orderId = "order_test_123";
   const paymentId = "pay_test_123";
