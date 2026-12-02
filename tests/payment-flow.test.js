@@ -227,6 +227,53 @@ test("captured webhook records the event and delegates payment completion to Sup
   });
 });
 
+test("captured webhook replay keeps the event identity stable and returns success", async () => {
+  const eventId = "evt_test_captured_replay";
+  const raw = Buffer.from(JSON.stringify({
+    event: "payment.captured",
+    payload: { payment: { entity: {
+      id: "pay_test_captured_replay", order_id: "order_test_captured_replay", status: "captured", currency: "INR", amount: 100
+    } } }
+  }));
+  const signature = crypto.createHmac("sha256", "webhook-test-secret").update(raw).digest("hex");
+  const rpcCalls = [];
+  const storedEventIds = new Set();
+  const order = { status: "created", entitlementCount: 0 };
+  global.fetch = async (url, options = {}) => {
+    if (String(url).endsWith("/rpc/complete_marketplace_payment_webhook")) {
+      const rpc = JSON.parse(options.body);
+      rpcCalls.push(rpc);
+      storedEventIds.add(rpc.p_event_id);
+      if (order.status === "paid") return response(200, { already_paid: true });
+      order.status = "paid";
+      order.entitlementCount = 1;
+      return response(200, { verified: true, entitlement_granted: true });
+    }
+    throw new Error("Unexpected fetch: " + url);
+  };
+
+  const handler = require("../api/payments/webhook");
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const request = new EventEmitter();
+    request.method = "POST";
+    request.headers = { "x-razorpay-event-id": eventId, "x-razorpay-signature": signature };
+    const res = mockResponse();
+    const pending = handler(request, res);
+    request.emit("data", raw);
+    request.emit("end");
+    await pending;
+    assert.equal(res.statusCode, 200);
+    assert.deepEqual(res.body, { received: true });
+  }
+
+  assert.equal(rpcCalls.length, 2);
+  assert.deepEqual(rpcCalls[0], rpcCalls[1]);
+  assert.equal(rpcCalls[0].p_event_id, eventId);
+  assert.equal(storedEventIds.size, 1);
+  assert.equal(order.status, "paid");
+  assert.equal(order.entitlementCount, 1);
+});
+
 test("failed webhook records the failure and only marks a still-created order failed", async () => {
   const eventId = "evt_test_failed";
   const raw = Buffer.from(JSON.stringify({
@@ -260,6 +307,52 @@ test("failed webhook records the failure and only marks a still-created order fa
   const patchBody = JSON.parse(patch.options.body);
   assert.equal(patchBody.status, "failed");
   assert.ok(Number.isFinite(Date.parse(patchBody.updated_at)));
+});
+
+test("failed webhook replay records one event and never downgrades a paid order", async () => {
+  const eventId = "evt_test_failed_replay";
+  const raw = Buffer.from(JSON.stringify({
+    event: "payment.failed",
+    payload: { payment: { entity: {
+      id: "pay_test_failed_replay", order_id: "order_test_failed_replay", error_code: "BAD_REQUEST_ERROR"
+    } } }
+  }));
+  const signature = crypto.createHmac("sha256", "webhook-test-secret").update(raw).digest("hex");
+  const eventIds = new Set();
+  const paidOrder = { status: "paid" };
+  let patchAttempts = 0;
+  global.fetch = async (url, options = {}) => {
+    if (String(url).endsWith("/rpc/record_marketplace_webhook_event")) {
+      eventIds.add(JSON.parse(options.body).p_event_id);
+      return response(200, null);
+    }
+    if (String(url).includes("/marketplace_orders?razorpay_order_id=eq.")) {
+      patchAttempts++;
+      assert.ok(String(url).includes("&status=eq.created"));
+      if (paidOrder.status === "created") {
+        paidOrder.status = JSON.parse(options.body).status;
+      }
+      return response(204, "");
+    }
+    throw new Error("Unexpected fetch: " + url);
+  };
+
+  const handler = require("../api/payments/webhook");
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const request = new EventEmitter();
+    request.method = "POST";
+    request.headers = { "x-razorpay-event-id": eventId, "x-razorpay-signature": signature };
+    const res = mockResponse();
+    const pending = handler(request, res);
+    request.emit("data", raw);
+    request.emit("end");
+    await pending;
+    assert.equal(res.statusCode, 200);
+  }
+
+  assert.equal(eventIds.size, 1);
+  assert.equal(patchAttempts, 2);
+  assert.equal(paidOrder.status, "paid");
 });
 
 test("Preview purchase harness creates only one order per fixture before checkout", () => {
