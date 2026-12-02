@@ -65,6 +65,63 @@ function authResponse(url, options) {
   return response(200, { id: "buyer-123" });
 }
 
+test("Preview test configuration is restricted to the isolated Supabase project", () => {
+  process.env.SUPABASE_URL = "https://tfuenpqfvudwgcytkwmt.supabase.co";
+  process.env.SUPABASE_ANON_KEY = "preview-publishable-key";
+  const handler = require("../api/payments/preview-config");
+  const res = mockResponse();
+
+  handler(req("GET"), res);
+
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.headers["Cache-Control"], "no-store");
+  assert.equal(res.body.environment, "preview");
+  assert.equal(res.body.supabase_project_ref, "tfuenpqfvudwgcytkwmt");
+  assert.equal(res.body.supabase_url, process.env.SUPABASE_URL);
+  assert.equal(res.body.supabase_anon_key, process.env.SUPABASE_ANON_KEY);
+  assert.equal(Object.hasOwn(res.body, "SUPABASE_SERVICE_ROLE_KEY"), false);
+});
+
+test("Preview test configuration refuses a Production Supabase URL", () => {
+  process.env.SUPABASE_URL = "https://uwdxigjbfljrssjqvfou.supabase.co";
+  const handler = require("../api/payments/preview-config");
+  const res = mockResponse();
+
+  handler(req("GET"), res);
+
+  assert.equal(res.statusCode, 503);
+  assert.match(res.body.error, /isolated Preview database/);
+});
+
+test("Preview test configuration route is unavailable outside Preview", () => {
+  process.env.VERCEL_ENV = "production";
+  const handler = require("../api/payments/preview-config");
+  const res = mockResponse();
+
+  handler(req("GET"), res);
+
+  assert.equal(res.statusCode, 404);
+  assert.equal(res.body.error, "Preview-only endpoint.");
+});
+
+test("payment diagnostics deliberately return not found without an admin bearer token", async () => {
+  const handler = require("../api/payments/create-order");
+  const res = mockResponse();
+
+  await handler(req("GET", { query: { diagnostics: "1" } }), res);
+
+  assert.equal(res.statusCode, 404);
+  assert.equal(res.body.error, "Not found.");
+});
+
+test("Preview test page obtains Supabase configuration from the Preview-only endpoint", () => {
+  const html = fs.readFileSync(path.join(__dirname, "..", "payment-test-preview.html"), "utf8");
+  assert.match(html, /\/api\/payments\/preview-config/);
+  assert.match(html, /service_role_valid!==true/);
+  assert.doesNotMatch(html, /uwdxigjbfljrssjqvfou\.supabase\.co/);
+  assert.doesNotMatch(html, /SUPABASE_ANON_KEY\s*=\s*["']sb_publishable_/);
+});
+
 test("payment verification completes only a captured provider payment for the authenticated buyer", async () => {
   const orderId = "order_test_123";
   const paymentId = "pay_test_123";
