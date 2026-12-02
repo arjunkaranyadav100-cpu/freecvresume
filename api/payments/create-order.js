@@ -78,12 +78,15 @@ module.exports = async function handler(req, res) {
       return json(res, 404, { error: "This note is not approved for secure PDF delivery and checkout yet." });
     }
     const product = products[0];
-    const existingEntitlements = await supabaseAdmin(
-      "marketplace_entitlements?select=id&buyer_user_id=eq." + encodeURIComponent(user.id) +
-      "&note_id=eq." + encodeURIComponent(noteId) + "&limit=1"
-    );
-    if (Array.isArray(existingEntitlements) && existingEntitlements.length) {
+    const purchaseState = await findCompletedPurchase(noteId, user.id);
+    if (purchaseState.entitled) {
       return json(res, 409, { error: "You already have access to this note.", entitled: true });
+    }
+    if (purchaseState.paidOrder) {
+      return json(res, 409, {
+        error: "A captured payment for this note is already recorded, but access needs review. Contact support before trying again.",
+        entitled: false
+      });
     }
     const amount = Number(product.amount_paise);
     if (!Number.isSafeInteger(amount) || amount < 100) {
@@ -155,6 +158,16 @@ module.exports = async function handler(req, res) {
       // A concurrent checkout may have won the reservation lock. Return that order rather than exposing this orphaned provider order.
       const winner = await findReusableOrder(noteId, user.id, amount, currency, keyId, keySecret, product.title);
       if (winner && !winner.conflict) return json(res, 200, winner);
+      const completedPurchase = await findCompletedPurchase(noteId, user.id);
+      if (completedPurchase.entitled) {
+        return json(res, 409, { error: "You already have access to this note.", entitled: true });
+      }
+      if (completedPurchase.paidOrder) {
+        return json(res, 409, {
+          error: "A captured payment for this note is already recorded, but access needs review. Contact support before trying again.",
+          entitled: false
+        });
+      }
       throw error;
     }
 
@@ -167,6 +180,23 @@ module.exports = async function handler(req, res) {
     return json(res, 503, { error: "Secure checkout is temporarily unavailable. No payment was taken." });
   }
 };
+
+async function findCompletedPurchase(noteId, buyerId) {
+  const [entitlements, paidOrders] = await Promise.all([
+    supabaseAdmin(
+      "marketplace_entitlements?select=id&buyer_user_id=eq." + encodeURIComponent(buyerId) +
+      "&note_id=eq." + encodeURIComponent(noteId) + "&limit=1"
+    ),
+    supabaseAdmin(
+      "marketplace_orders?select=id&buyer_user_id=eq." + encodeURIComponent(buyerId) +
+      "&note_id=eq." + encodeURIComponent(noteId) + "&status=eq.paid&limit=1"
+    )
+  ]);
+  return {
+    entitled: Array.isArray(entitlements) && entitlements.length > 0,
+    paidOrder: Array.isArray(paidOrders) && paidOrders.length > 0
+  };
+}
 
 async function findReusableOrder(noteId, buyerId, amount, currency, keyId, keySecret, productTitle) {
   const rows = await supabaseAdmin(

@@ -355,6 +355,106 @@ test("failed webhook replay records one event and never downgrades a paid order"
   assert.equal(paidOrder.status, "paid");
 });
 
+test("create-order blocks a prior paid order even if its entitlement is missing", async () => {
+  let providerOrderCreated = false;
+  global.fetch = async (url, options = {}) => {
+    const target = String(url);
+    if (target.endsWith("/auth/v1/user")) return authResponse(url, options);
+    if (target.includes("/marketplace_products?")) {
+      return response(200, [{
+        id: "custom-note-paid", title: "Paid note", amount_paise: 100, currency: "INR",
+        active: true, delivery_ready: true, creator_user_id: "creator-456"
+      }]);
+    }
+    if (target.includes("/marketplace_entitlements?")) return response(200, []);
+    if (target.includes("/marketplace_orders?") && target.includes("status=eq.paid")) {
+      return response(200, [{ id: "already-paid-order" }]);
+    }
+    if (target === "https://api.razorpay.com/v1/orders") providerOrderCreated = true;
+    throw new Error("Unexpected fetch: " + target);
+  };
+
+  const handler = require("../api/payments/create-order");
+  const res = mockResponse();
+  await handler(req("POST", {
+    headers: { authorization: "Bearer buyer-access-token" },
+    body: { note_id: "custom-note-paid" }
+  }), res);
+
+  assert.equal(res.statusCode, 409);
+  assert.equal(res.body.entitled, false);
+  assert.match(res.body.error, /captured payment.*already recorded/i);
+  assert.equal(providerOrderCreated, false);
+});
+
+test("create-order reports an in-flight paid purchase instead of exposing a racing provider order", async () => {
+  let entitlementRead = 0;
+  let providerOrderCreated = false;
+  const noteId = "custom-note-race-123";
+  const storagePath = "123e4567-e89b-12d3-a456-426614174000/" + noteId + ".pdf";
+  global.fetch = async (url, options = {}) => {
+    const target = String(url);
+    if (target.endsWith("/auth/v1/user")) return authResponse(url, options);
+    if (target.includes("/marketplace_products?")) {
+      return response(200, [{
+        id: noteId, title: "Paid note", amount_paise: 100, currency: "INR",
+        active: true, delivery_ready: true, creator_user_id: "123e4567-e89b-12d3-a456-426614174000"
+      }]);
+    }
+    if (target.includes("/marketplace_entitlements?")) {
+      entitlementRead++;
+      return response(200, entitlementRead === 1 ? [] : [{ id: "concurrent-entitlement" }]);
+    }
+    if (target.includes("/marketplace_orders?") && target.includes("status=eq.paid")) return response(200, []);
+    if (target.includes("/study_notes?")) {
+      return response(200, [{
+        id: noteId, title: "Paid note", price: 1, creator_id: "123e4567-e89b-12d3-a456-426614174000",
+        moderation_status: "approved", storage_path: storagePath, url: ""
+      }]);
+    }
+    if (target.includes("/storage/v1/object/paid-notes-private/")) {
+      let read = false;
+      return {
+        ok: true,
+        body: {
+          getReader() {
+            return {
+              async read() {
+                if (read) return { done: true };
+                read = true;
+                return { done: false, value: new Uint8Array(Buffer.from("%PDF-", "ascii")) };
+              },
+              async cancel() {}
+            };
+          }
+        }
+      };
+    }
+    if (target.includes("/marketplace_orders?") && target.includes("status=in.")) return response(200, []);
+    if (target === "https://api.razorpay.com/v1/orders" && options.method === "POST") {
+      providerOrderCreated = true;
+      return response(200, { id: "order-race-orphan", amount: 100, currency: "INR" });
+    }
+    if (target.endsWith("/rpc/create_marketplace_order")) {
+      return response(400, { message: "A successful payment already exists for this buyer and note" });
+    }
+    throw new Error("Unexpected fetch: " + target);
+  };
+
+  const handler = require("../api/payments/create-order");
+  const res = mockResponse();
+  await handler(req("POST", {
+    headers: { authorization: "Bearer buyer-access-token" },
+    body: { note_id: noteId }
+  }), res);
+
+  assert.equal(providerOrderCreated, true);
+  assert.equal(res.statusCode, 409);
+  assert.equal(res.body.entitled, true);
+  assert.equal(res.body.order_id, undefined);
+  assert.equal(entitlementRead, 2);
+});
+
 test("Preview purchase harness creates only one order per fixture before checkout", () => {
   const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
   const start = html.indexOf("async function startRazorpayPreviewTest()");
