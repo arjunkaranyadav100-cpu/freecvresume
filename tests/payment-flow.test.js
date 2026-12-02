@@ -65,13 +65,13 @@ function authResponse(url, options) {
   return response(200, { id: "buyer-123" });
 }
 
-test("Preview test configuration is restricted to the isolated Supabase project", () => {
+test("Preview test-status route exposes only public config for the isolated Supabase project", async () => {
   process.env.SUPABASE_URL = "https://tfuenpqfvudwgcytkwmt.supabase.co";
   process.env.SUPABASE_ANON_KEY = "preview-publishable-key";
-  const handler = require("../api/payments/preview-config");
+  const handler = require("../api/payments/test-fixture-status");
   const res = mockResponse();
 
-  handler(req("GET"), res);
+  await handler(req("GET", { query: { mode: "preview-config" } }), res);
 
   assert.equal(res.statusCode, 200);
   assert.equal(res.headers["Cache-Control"], "no-store");
@@ -82,23 +82,23 @@ test("Preview test configuration is restricted to the isolated Supabase project"
   assert.equal(Object.hasOwn(res.body, "SUPABASE_SERVICE_ROLE_KEY"), false);
 });
 
-test("Preview test configuration refuses a Production Supabase URL", () => {
+test("Preview test-status config refuses a Production Supabase URL", async () => {
   process.env.SUPABASE_URL = "https://uwdxigjbfljrssjqvfou.supabase.co";
-  const handler = require("../api/payments/preview-config");
+  const handler = require("../api/payments/test-fixture-status");
   const res = mockResponse();
 
-  handler(req("GET"), res);
+  await handler(req("GET", { query: { mode: "preview-config" } }), res);
 
   assert.equal(res.statusCode, 503);
   assert.match(res.body.error, /isolated Preview database/);
 });
 
-test("Preview test configuration route is unavailable outside Preview", () => {
+test("Preview test-status config route is unavailable outside Preview", async () => {
   process.env.VERCEL_ENV = "production";
-  const handler = require("../api/payments/preview-config");
+  const handler = require("../api/payments/test-fixture-status");
   const res = mockResponse();
 
-  handler(req("GET"), res);
+  await handler(req("GET", { query: { mode: "preview-config" } }), res);
 
   assert.equal(res.statusCode, 404);
   assert.equal(res.body.error, "Preview-only endpoint.");
@@ -116,7 +116,7 @@ test("payment diagnostics deliberately return not found without an admin bearer 
 
 test("Preview test page obtains Supabase configuration from the Preview-only endpoint", () => {
   const html = fs.readFileSync(path.join(__dirname, "..", "payment-test-preview.html"), "utf8");
-  assert.match(html, /\/api\/payments\/preview-config/);
+  assert.match(html, /\/api\/payments\/test-fixture-status\?mode=preview-config/);
   assert.match(html, /service_role_valid!==true/);
   assert.doesNotMatch(html, /uwdxigjbfljrssjqvfou\.supabase\.co/);
   assert.doesNotMatch(html, /SUPABASE_ANON_KEY\s*=\s*["']sb_publishable_/);
