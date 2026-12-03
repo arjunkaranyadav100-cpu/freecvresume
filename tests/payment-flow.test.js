@@ -79,6 +79,7 @@ test("Preview test-status route exposes only public config for the isolated Supa
   assert.equal(res.body.supabase_project_ref, "tfuenpqfvudwgcytkwmt");
   assert.equal(res.body.supabase_url, process.env.SUPABASE_URL);
   assert.equal(res.body.supabase_anon_key, process.env.SUPABASE_ANON_KEY);
+  assert.equal(res.body.auth_redirect_url, "https://test-webhook.freecvresume.co.in/payment-test-preview.html");
   assert.equal(Object.hasOwn(res.body, "SUPABASE_SERVICE_ROLE_KEY"), false);
 });
 
@@ -135,6 +136,10 @@ test("Preview payment controls require verified Admin login and support account 
   assert.match(html, /profiles\.role = admin/);
   assert.match(html, /PASSWORD_RECOVERY/);
   assert.match(html, /auth-actions/);
+  assert.match(html, /emailRedirectTo:previewRedirectUrl\(\)/);
+  assert.match(html, /resetPasswordForEmail\(email,\{redirectTo:previewRedirectUrl\(\)\}\)/);
+  assert.doesNotMatch(html, /localhost:3000/);
+  assert.match(html, /test-webhook\.freecvresume\.co\.in\/payment-test-preview\.html/);
   assert.match(html, /id="test-controls" class="row hidden"/);
 });
 

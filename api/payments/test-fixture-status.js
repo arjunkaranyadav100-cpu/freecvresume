@@ -25,7 +25,8 @@ module.exports = async function handler(req, res) {
         environment: "preview",
         supabase_project_ref: previewProjectRef,
         supabase_url: url.origin,
-        supabase_anon_key: env("SUPABASE_ANON_KEY").trim()
+        supabase_anon_key: env("SUPABASE_ANON_KEY").trim(),
+        auth_redirect_url: "https://test-webhook.freecvresume.co.in/payment-test-preview.html"
       });
     } catch (_) {
       return json(res, 503, { error: "Preview Supabase configuration is unavailable." });
