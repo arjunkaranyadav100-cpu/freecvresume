@@ -3817,6 +3817,7 @@ return String(titleStr || "note")
 .slice(0, 40) || "note";
 }
 
+var fcvCloudToastTimer = null;
 function showCloudSyncToast(msgText, isDone) {
 var toast = document.getElementById("fcvCloudSyncToast");
 if (!toast) {
@@ -3825,15 +3826,15 @@ toast.id = "fcvCloudSyncToast";
 toast.className = "fixed bottom-4 right-4 z-50 bg-indigo-950 text-white text-xs font-extrabold px-4 py-3 rounded-2xl shadow-2xl border border-indigo-500/40 flex items-center gap-2 max-w-xs sm:max-w-sm";
 document.body.appendChild(toast);
 }
+if (fcvCloudToastTimer) clearTimeout(fcvCloudToastTimer);
 toast.style.display = "flex";
 toast.innerHTML = isDone
 ? '<i class="fa-solid fa-circle-check text-emerald-400 text-sm"></i> <span>' + msgText + '</span>'
-: '<i class="fa-solid fa-cloud-arrow-up fa-bounce text-amber-400 text-sm"></i> <span>' + msgText + '</span>';
-if (isDone) {
-setTimeout(function() {
+: '<i class="fa-solid fa-cloud-arrow-up text-amber-400 text-sm"></i> <span>' + msgText + '</span>';
+// Never leave a failed upload toast stuck on screen indefinitely.
+fcvCloudToastTimer = setTimeout(function() {
 if (toast) toast.style.display = "none";
-}, 4000);
-}
+}, isDone ? 4000 : 9000);
 }
 
 function arrayBufferToBase64Async(buf) {
@@ -4069,6 +4070,10 @@ var list = getCustomNotesList();
 for (var i = 0; i < list.length; i++) {
 var item = list[i];
 if (!item || !item.id || String(item.id).indexOf("custom-note") !== 0) continue;
+// Paid PDFs must only be attached from the Admin's explicit Reattach action.
+// Background sync can run before the Supabase session is restored and repeatedly
+// fail private-storage authorization, leaving confusing upload messages.
+if (Number(item.price) > 0) continue;
 // Check if this device has the PDF binary in local IndexedDB
 var localBuf = await loadPdfBufferFromCache(item.id);
 if (!localBuf && item.title) {
