@@ -2692,10 +2692,24 @@ var acc=getActiveCreatorAccount();
 if(!acc||acc.role!=="admin"){alert("Admin permission required.");return;}
 if(!note||!note.id){alert("Study note not found.");return;}
 var picker=document.createElement("input");
-picker.type="file";picker.accept=".pdf,application/pdf";picker.style.display="none";
+picker.type="file";
+picker.accept="application/pdf,.pdf";
+picker.setAttribute("aria-label","Choose original study PDF");
+// Keep the input rendered and tappable: Android Chrome can dismiss a display:none
+// file input without returning the selected File to the page.
+picker.style.position="fixed";
+picker.style.left="12px";
+picker.style.top="12px";
+picker.style.width="calc(100vw - 24px)";
+picker.style.maxWidth="420px";
+picker.style.height="48px";
+picker.style.opacity="0.01";
+picker.style.zIndex="2147483647";
+picker.style.cursor="pointer";
 picker.addEventListener("change",async function(){
-var file=picker.files&&picker.files[0];picker.remove();if(!file)return;
-if(file.size>50*1024*1024){alert("Private PDF storage ki maximum file size 50 MB hai.");return;}
+var file=picker.files&&picker.files[0];
+if(!file){picker.remove();return;}
+if(file.size>50*1024*1024){picker.remove();alert("Private PDF storage ki maximum file size 50 MB hai.");return;}
 try{
 var buffer=await file.arrayBuffer();
 var head=new Uint8Array(buffer,0,Math.min(5,buffer.byteLength));
@@ -2710,8 +2724,11 @@ else alert("PDF private Cloud mein verified save ho gaya; checkout publish nahi 
 }catch(err){alert("PDF re-upload failed: "+(err&&err.message?err.message:"Please retry."));}
 finally{picker.remove();}
 });
-document.body.appendChild(picker);picker.click();
+document.body.appendChild(picker);
+try { picker.click(); }
+catch (pickerError) { picker.remove(); alert("Android file picker open nahi hua. Admin page ko reload karke dobara try karein."); }
 }
+
 async function deleteAdminStudyNote(noteId,title) {
 var acc=getActiveCreatorAccount();if(!acc||acc.role!=="admin"){alert("Admin permission required.");return;}
 if(!confirm("Permanently delete '"+(title||"this note")+"' and its database record?"))return;
