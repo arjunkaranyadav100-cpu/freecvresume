@@ -1,0 +1,11 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "rewrites": [
+    { "source": "/api/payments/create-free-upload", "destination": "/api/payments/create-upload?kind=free" },
+    { "source": "/api/payments/create-private-upload", "destination": "/api/payments/create-upload?kind=paid" },
+    { "source": "/api/payments/finish-free-upload", "destination": "/api/payments/finish-upload?kind=free" },
+    { "source": "/api/payments/finish-private-upload", "destination": "/api/payments/finish-upload?kind=paid" },
+    { "source": "/api/payments/free-download", "destination": "/api/payments/download?kind=free" },
+    { "source": "/api/payments/private-download", "destination": "/api/payments/download?kind=paid" }
+  ]
+}

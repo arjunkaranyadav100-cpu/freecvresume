@@ -1,5 +1,5 @@
-const { json, env, getBearer, supabaseUser, supabaseAdmin, supabaseServiceHeaders } = require("../_lib/razorpay");
-const { hasCreatorPdfDuplicate } = require("../_lib/marketplace");
+const { json, env, getBearer, supabaseUser, supabaseAdmin, supabaseServiceHeaders } = require("../razorpay");
+const { hasCreatorPdfDuplicate } = require("../marketplace");
 const crypto = require("crypto");
 
 module.exports = async function handler(req, res) {

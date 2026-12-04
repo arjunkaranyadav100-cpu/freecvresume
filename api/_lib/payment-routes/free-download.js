@@ -1,5 +1,5 @@
-const { json, env, supabaseAdmin, supabaseServiceHeaders, verifyPrivatePdfSignature } = require("../_lib/razorpay");
-const { isValidPrivateNotePath } = require("../_lib/marketplace");
+const { json, env, supabaseAdmin, supabaseServiceHeaders, verifyPrivatePdfSignature } = require("../razorpay");
+const { isValidPrivateNotePath } = require("../marketplace");
 
 module.exports = async function handler(req, res) {
   if (req.method !== "GET") return json(res, 405, { error: "Method not allowed" });

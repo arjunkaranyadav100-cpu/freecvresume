@@ -287,7 +287,7 @@ test("free PDF finalization hashes stored bytes and records only verified metada
   const sha256 = crypto.createHash("sha256").update(pdf).digest("hex");
   const ownerId = "22222222-2222-4222-8222-222222222222";
   const objectPath = ownerId + "/custom-note-abcdefgh/33333333-3333-4333-8333-333333333333.pdf";
-  const handler = require("../api/payments/finish-free-upload");
+  const handler = require("../api/_lib/payment-routes/finish-free-upload");
   const calls = [];
   global.fetch = async (url, options = {}) => {
     calls.push({ url: String(url), options });
@@ -320,7 +320,7 @@ test("free PDF finalization hashes stored bytes and records only verified metada
 
 test("creator free-PDF upload uses a signed token for the private bucket", async () => {
   const ownerId="22222222-2222-4222-8222-222222222222";
-  const handler=require("../api/payments/create-free-upload");
+  const handler=require("../api/_lib/payment-routes/create-free-upload");
   global.fetch=async(url,options={})=>{
     const target=String(url);
     if(target.endsWith("/auth/v1/user"))return response(200,{id:ownerId});
@@ -343,10 +343,37 @@ test("creator free-PDF upload uses a signed token for the private bucket", async
   assert.equal(res.body.token,"one-time-signed-upload-token");
 });
 
+test("legacy upload and download URLs dispatch through shared Production functions", async () => {
+  for (const [route, method, kind] of [
+    ["create-upload", "GET", "free"], ["create-upload", "GET", "paid"],
+    ["finish-upload", "GET", "free"], ["finish-upload", "GET", "paid"],
+    ["download", "POST", "free"], ["download", "POST", "paid"]
+  ]) {
+    const handler = require("../api/payments/" + route);
+    const res = mockResponse();
+    await handler(req(method, { query: { kind } }), res);
+    assert.equal(res.statusCode, 405, route + " did not dispatch " + kind);
+  }
+  const res = mockResponse();
+  await require("../api/payments/create-upload")(req("POST", { query: { kind: "other" } }), res);
+  assert.equal(res.statusCode, 404);
+});
+
+test("Production routing keeps legacy PDF API URLs mapped to their shared handler modes", () => {
+  const config = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "vercel.json"), "utf8"));
+  const routes = new Map(config.rewrites.map(item => [item.source, item.destination]));
+  assert.equal(routes.get("/api/payments/create-free-upload"), "/api/payments/create-upload?kind=free");
+  assert.equal(routes.get("/api/payments/create-private-upload"), "/api/payments/create-upload?kind=paid");
+  assert.equal(routes.get("/api/payments/finish-free-upload"), "/api/payments/finish-upload?kind=free");
+  assert.equal(routes.get("/api/payments/finish-private-upload"), "/api/payments/finish-upload?kind=paid");
+  assert.equal(routes.get("/api/payments/free-download"), "/api/payments/download?kind=free");
+  assert.equal(routes.get("/api/payments/private-download"), "/api/payments/download?kind=paid");
+});
+
 test("paid creator upload issues a one-time immutable private path and disables checkout during replacement", async () => {
   const ownerId = "11111111-1111-4111-8111-111111111111";
   const calls = [];
-  const handler = require("../api/payments/create-private-upload");
+  const handler = require("../api/_lib/payment-routes/create-private-upload");
   global.fetch = async (url, options = {}) => {
     const target = String(url);
     calls.push({ target, options });
@@ -382,7 +409,7 @@ test("paid PDF finalization blocks the same creator’s exact PDF before publish
   const sha256 = crypto.createHash("sha256").update(pdf).digest("hex");
   const ownerId = "11111111-1111-4111-8111-111111111111";
   const objectPath = ownerId + "/custom-note-abcdefgh/33333333-3333-4333-8333-333333333333.pdf";
-  const handler = require("../api/payments/finish-private-upload");
+  const handler = require("../api/_lib/payment-routes/finish-private-upload");
   const calls = [];
   global.fetch = async (url, options = {}) => {
     const target = String(url);
@@ -413,7 +440,7 @@ test("paid PDF finalization blocks the same creator’s exact PDF before publish
 });
 
 test("free PDF download is locked until Admin approval", async () => {
-  const handler = require("../api/payments/free-download");
+  const handler = require("../api/_lib/payment-routes/free-download");
   let storageCalls = 0;
   global.fetch = async url => {
     if (String(url).includes("/rest/v1/study_notes?select=id,creator_id,price,moderation_status,storage_path,url")) {
@@ -429,7 +456,7 @@ test("free PDF download is locked until Admin approval", async () => {
 });
 
 test("free PDF endpoint refuses notes that still have a paid marketplace product", async () => {
-  const handler=require("../api/payments/free-download");
+  const handler=require("../api/_lib/payment-routes/free-download");
   let storageCalls=0;
   global.fetch=async url=>{
     const target=String(url);
@@ -449,7 +476,7 @@ test("approved free PDF receives a short-lived signed private-storage URL", asyn
   const ownerId="22222222-2222-4222-8222-222222222222";
   const path=ownerId+"/custom-note-abcdefgh.pdf";
   const pdf=Buffer.concat([Buffer.from("%PDF-1.7\n"),Buffer.alloc(280,68)]);
-  const handler=require("../api/payments/free-download");
+  const handler=require("../api/_lib/payment-routes/free-download");
   global.fetch=async(url,options={})=>{
     const target=String(url);
     if(target.includes("/rest/v1/study_notes?select=id,creator_id,price,moderation_status,storage_path,url"))
@@ -636,7 +663,7 @@ test("private PDF download requires an entitlement and signs only the stored pri
     throw new Error("Unexpected fetch: " + url);
   };
 
-  const handler = require("../api/payments/private-download");
+  const handler = require("../api/_lib/payment-routes/private-download");
   const res = mockResponse();
   await handler(req("GET", {
     headers: { authorization: "Bearer buyer-access-token" },
@@ -659,7 +686,7 @@ test("private PDF download refuses users without a matching purchase entitlement
     throw new Error("Unexpected fetch: " + url);
   };
 
-  const handler = require("../api/payments/private-download");
+  const handler = require("../api/_lib/payment-routes/private-download");
   const res = mockResponse();
   await handler(req("GET", {
     headers: { authorization: "Bearer buyer-access-token" },

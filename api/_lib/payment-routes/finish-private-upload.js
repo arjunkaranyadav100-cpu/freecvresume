@@ -1,5 +1,5 @@
-const { json, env, getBearer, supabaseUser, supabaseAdmin, supabaseServiceHeaders } = require("../_lib/razorpay");
-const { setPaidProductState, hashPrivatePdf, hasCreatorPdfDuplicate, isValidPrivateNotePath } = require("../_lib/marketplace");
+const { json, env, getBearer, supabaseUser, supabaseAdmin, supabaseServiceHeaders } = require("../razorpay");
+const { setPaidProductState, hashPrivatePdf, hasCreatorPdfDuplicate, isValidPrivateNotePath } = require("../marketplace");
 
 async function isAdmin(userId) {
   const profiles = await supabaseAdmin("profiles?select=id,role&id=eq." + encodeURIComponent(userId) + "&limit=1");

@@ -1,5 +1,5 @@
-const { json, getBearer, supabaseUser, supabaseAdmin } = require("../_lib/razorpay");
-const { hashPrivatePdf, hasCreatorPdfDuplicate, isValidPrivateNotePath } = require("../_lib/marketplace");
+const { json, getBearer, supabaseUser, supabaseAdmin } = require("../razorpay");
+const { hashPrivatePdf, hasCreatorPdfDuplicate, isValidPrivateNotePath } = require("../marketplace");
 
 module.exports = async function handler(req, res) {
   if (req.method !== "POST") return json(res, 405, { error: "Method not allowed" });
