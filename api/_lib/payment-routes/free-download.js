@@ -1,5 +1,6 @@
 const { json, env, supabaseAdmin, supabaseServiceHeaders, verifyPrivatePdfSignature } = require("../razorpay");
 const { isValidPrivateNotePath } = require("../marketplace");
+const { maxPrivatePdfBytes } = require("../pdf-limits");
 
 module.exports = async function handler(req, res) {
   if (req.method !== "GET") return json(res, 405, { error: "Method not allowed" });
@@ -33,7 +34,7 @@ module.exports = async function handler(req, res) {
     const info = await infoResponse.json();
     const mime = String(info.contentType || info.mimetype || (info.metadata && info.metadata.mimetype) || "").toLowerCase();
     const size = Number(info.contentLength || info.size || (info.metadata && info.metadata.size) || 0);
-    if ((mime && mime !== "application/pdf") || (size && size > 52428800) ||
+    if ((mime && mime !== "application/pdf") || (size && size > maxPrivatePdfBytes()) ||
         !(await verifyPrivatePdfSignature(expectedPath, "notes-private"))) {
       return json(res, 415, { error: "Stored free PDF failed verification." });
     }

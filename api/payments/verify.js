@@ -1,4 +1,5 @@
 const { json, env, getBearer, supabaseUser, supabaseAdmin, razorpaySignature, safeEqual } = require("../_lib/razorpay");
+const { buildPurchaseReturnPath } = require("../_lib/payment-return");
 
 module.exports = async function handler(req, res) {
   if (req.method !== "POST") return json(res, 405, { error: "Method not allowed" });
@@ -36,6 +37,19 @@ module.exports = async function handler(req, res) {
       return json(res, 400, { error: "Invalid captured amount." });
     }
 
+    // Resolve the canonical return target from the server-owned order row.
+    // Never accept a browser-supplied URL or let it redirect to an arbitrary host.
+    const orderRows = await supabaseAdmin(
+      "marketplace_orders?select=note_id,buyer_user_id&razorpay_order_id=eq." +
+      encodeURIComponent(orderId) + "&buyer_user_id=eq." + encodeURIComponent(user.id) + "&limit=1"
+    );
+    if (!Array.isArray(orderRows) || !orderRows.length || !orderRows[0].note_id ||
+        orderRows[0].buyer_user_id !== user.id) {
+      return json(res, 404, { error: "Payment order was not found for this buyer." });
+    }
+    const noteId = String(orderRows[0].note_id);
+    const returnPath = buildPurchaseReturnPath(noteId);
+
     const result = await supabaseAdmin("rpc/complete_marketplace_payment", {
       method: "POST",
       body: JSON.stringify({
@@ -47,7 +61,7 @@ module.exports = async function handler(req, res) {
         p_gateway_tax_paise: Number.isSafeInteger(Number(payment.tax)) ? Number(payment.tax) : null
       })
     });
-    return json(res, 200, { verified: true, result });
+    return json(res, 200, { verified: true, result, note_id: noteId, return_path: returnPath });
   } catch (error) {
     console.error("payment verify:", error.message);
     return json(res, 503, { error: "We could not verify this payment. The PDF will remain locked until verification succeeds." });

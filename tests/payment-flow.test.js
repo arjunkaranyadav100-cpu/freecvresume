@@ -12,7 +12,8 @@ const originalFetch = global.fetch;
 const originalEnv = {};
 const envNames = [
   "SUPABASE_URL", "SUPABASE_ANON_KEY", "SUPABASE_SERVICE_ROLE_KEY",
-  "RAZORPAY_KEY_ID", "RAZORPAY_KEY_SECRET", "RAZORPAY_WEBHOOK_SECRET", "VERCEL_ENV"
+  "SUPABASE_STORAGE_MAX_UPLOAD_BYTES", "RAZORPAY_KEY_ID", "RAZORPAY_KEY_SECRET",
+  "RAZORPAY_WEBHOOK_SECRET", "VERCEL_ENV"
 ];
 
 beforeEach(() => {
@@ -343,6 +344,73 @@ test("creator free-PDF upload uses a signed token for the private bucket", async
   assert.equal(res.body.token,"one-time-signed-upload-token");
 });
 
+test("PDF upload limit defaults to the current 50 MiB tier and supports the configured 150 MiB boundary", () => {
+  const { DEFAULT_PRIVATE_PDF_MAX_BYTES, HARD_PRIVATE_PDF_MAX_BYTES, maxPrivatePdfBytes, isPrivatePdfSizeAllowed } = require("../api/_lib/pdf-limits");
+  delete process.env.SUPABASE_STORAGE_MAX_UPLOAD_BYTES;
+  assert.equal(maxPrivatePdfBytes(), 50 * 1024 * 1024);
+  assert.equal(isPrivatePdfSizeAllowed(DEFAULT_PRIVATE_PDF_MAX_BYTES), true);
+  assert.equal(isPrivatePdfSizeAllowed(DEFAULT_PRIVATE_PDF_MAX_BYTES + 1), false);
+
+  process.env.SUPABASE_STORAGE_MAX_UPLOAD_BYTES = String(HARD_PRIVATE_PDF_MAX_BYTES);
+  assert.equal(maxPrivatePdfBytes(), 150 * 1024 * 1024);
+  assert.equal(isPrivatePdfSizeAllowed(HARD_PRIVATE_PDF_MAX_BYTES), true);
+  assert.equal(isPrivatePdfSizeAllowed(HARD_PRIVATE_PDF_MAX_BYTES + 1), false);
+
+  process.env.SUPABASE_STORAGE_MAX_UPLOAD_BYTES = String(HARD_PRIVATE_PDF_MAX_BYTES + 1);
+  assert.equal(maxPrivatePdfBytes(), DEFAULT_PRIVATE_PDF_MAX_BYTES, "invalid configuration must fail closed to the supported tier");
+});
+
+test("streamed PDF verification accepts exactly 150 MiB and rejects the next byte", async () => {
+  const { hashStoredPdf } = require("../api/_lib/marketplace");
+  const { HARD_PRIVATE_PDF_MAX_BYTES } = require("../api/_lib/pdf-limits");
+  process.env.SUPABASE_STORAGE_MAX_UPLOAD_BYTES = String(HARD_PRIVATE_PDF_MAX_BYTES);
+  const chunk = Buffer.alloc(6 * 1024 * 1024, 65);
+  Buffer.from("%PDF-", "ascii").copy(chunk, 0);
+  const path = "123e4567-e89b-12d3-a456-426614174000/custom-note-purchased123/123e4567-e89b-12d3-a456-426614174001.pdf";
+
+  for (const trailingBytes of [0, 1]) {
+    let reads = 0;
+    const fullChunks = Math.floor(HARD_PRIVATE_PDF_MAX_BYTES / chunk.length);
+    const remainder = HARD_PRIVATE_PDF_MAX_BYTES - fullChunks * chunk.length;
+    global.fetch = async () => ({
+      ok: true,
+      body: {
+        getReader() {
+          return {
+            async read() {
+              if (reads < fullChunks) { reads++; return { done: false, value: chunk }; }
+              if (reads === fullChunks && remainder) { reads++; return { done: false, value: chunk.subarray(0, remainder) }; }
+              if (trailingBytes && reads === fullChunks + (remainder ? 1 : 0)) {
+                reads++; return { done: false, value: new Uint8Array([65]) };
+              }
+              return { done: true };
+            },
+            async cancel() {}
+          };
+        }
+      }
+    });
+    if (trailingBytes) {
+      await assert.rejects(hashStoredPdf("paid-notes-private", path), /configured Storage upload limit/);
+    } else {
+      assert.match(await hashStoredPdf("paid-notes-private", path), /^[a-f0-9]{64}$/);
+    }
+  }
+});
+
+test("upload limit route exposes only the safe effective byte limit", async () => {
+  delete process.env.SUPABASE_STORAGE_MAX_UPLOAD_BYTES;
+  const handler = require("../api/payments/create-upload");
+  const res = mockResponse();
+  await handler(req("GET", { query: { kind: "limits" } }), res);
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.headers["Cache-Control"], "no-store");
+  assert.equal(res.body.max_file_size_bytes, 50 * 1024 * 1024);
+  assert.equal(res.body.max_file_size_mb, 50);
+  assert.equal(res.body.upload_transport, "direct-private-storage");
+  assert.equal(Object.hasOwn(res.body, "SUPABASE_SERVICE_ROLE_KEY"), false);
+});
+
 test("legacy upload and download URLs dispatch through shared Production functions", async () => {
   for (const [route, method, kind] of [
     ["create-upload", "GET", "free"], ["create-upload", "GET", "paid"],
@@ -596,6 +664,7 @@ test("Preview payment controls require verified Admin login and support account 
 test("payment verification completes only a captured provider payment for the authenticated buyer", async () => {
   const orderId = "order_test_123";
   const paymentId = "pay_test_123";
+  const noteId = "custom-note-purchased123";
   const signature = crypto.createHmac("sha256", "razorpay-test-secret")
     .update(orderId + "|" + paymentId).digest("hex");
   const calls = [];
@@ -604,6 +673,9 @@ test("payment verification completes only a captured provider payment for the au
     if (String(url).endsWith("/auth/v1/user")) return authResponse(url, options);
     if (String(url).includes("/v1/payments/" + paymentId)) {
       return response(200, { id: paymentId, order_id: orderId, status: "captured", currency: "INR", amount: 100, fee: 22, tax: 4 });
+    }
+    if (String(url).includes("/marketplace_orders?") && String(url).includes("razorpay_order_id=eq." + orderId)) {
+      return response(200, [{ note_id: noteId, buyer_user_id: "buyer-123" }]);
     }
     if (String(url).endsWith("/rpc/complete_marketplace_payment")) return response(200, { verified: true });
     throw new Error("Unexpected fetch: " + url);
@@ -618,12 +690,36 @@ test("payment verification completes only a captured provider payment for the au
 
   assert.equal(res.statusCode, 200);
   assert.equal(res.body.verified, true);
+  assert.equal(res.body.note_id, noteId);
+  assert.equal(res.body.return_path, "/?shared_note_id=" + noteId + "&purchase_return=1");
   const completion = calls.find(call => call.url.endsWith("/rpc/complete_marketplace_payment"));
   assert.ok(completion, "captured payment must reach the database completion RPC");
   assert.equal(JSON.parse(completion.options.body).p_buyer_user_id, "buyer-123");
   assert.equal(JSON.parse(completion.options.body).p_amount_paise, 100);
   assert.equal(JSON.parse(completion.options.body).p_gateway_fee_paise, 22);
   assert.equal(JSON.parse(completion.options.body).p_gateway_tax_paise, 4);
+});
+
+test("purchase return paths are bound to a valid note ID and cannot redirect off-site", () => {
+  const { buildPurchaseReturnPath } = require("../api/_lib/payment-return");
+  assert.equal(
+    buildPurchaseReturnPath("custom-note-purchased123"),
+    "/?shared_note_id=custom-note-purchased123&purchase_return=1"
+  );
+  assert.throws(() => buildPurchaseReturnPath("https://attacker.example"), /valid purchased note ID/);
+});
+
+test("successful checkout returns to the exact note only after server verification and entitlement checks", () => {
+  const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
+  const start = html.indexOf("async function openSharedNoteFromUrl()");
+  const end = html.indexOf("async function shareCreatorNote", start);
+  assert.ok(start >= 0 && end > start);
+  const returnReader = html.slice(start, end);
+  assert.match(returnReader, /purchase_return/);
+  assert.match(returnReader, /entitlement\?note_id=/);
+  assert.match(returnReader, /returnEntitlement\.entitled !== true/);
+  assert.match(html, /verifyData\.return_path !== expectedReturnPath/);
+  assert.match(html, /window\.location\.assign\(expectedReturnPath\)/);
 });
 
 test("payment verification keeps the PDF locked when Razorpay has not captured payment", async () => {

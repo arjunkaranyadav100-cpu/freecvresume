@@ -1,6 +1,7 @@
 const { json, env, getBearer, supabaseUser, supabaseAdmin, supabaseServiceHeaders } = require("../razorpay");
 const { hasCreatorPdfDuplicate } = require("../marketplace");
 const crypto = require("crypto");
+const { maxPrivatePdfBytes, isPrivatePdfSizeAllowed } = require("../pdf-limits");
 
 async function isAdmin(userId) {
   const profiles = await supabaseAdmin("profiles?select=id,role&id=eq." + encodeURIComponent(userId) + "&limit=1");
@@ -16,6 +17,10 @@ module.exports = async function handler(req, res) {
     if (!user || !user.id) return json(res, 401, { error: "Your session is invalid or expired." });
     const noteId = String((req.body || {}).note_id || "").trim();
     if (!/^custom-note-[a-zA-Z0-9-]{8,100}$/.test(noteId)) return json(res, 400, { error: "Invalid note_id." });
+    const requestedSize = Number((req.body || {}).file_size_bytes || 0);
+    if (requestedSize && !isPrivatePdfSizeAllowed(requestedSize)) {
+      return json(res, 413, { error: "PDF exceeds the configured private Storage limit.", max_file_size_bytes: maxPrivatePdfBytes() });
+    }
 
     const rows = await supabaseAdmin("study_notes?select=id,creator_id,price&id=eq." + encodeURIComponent(noteId) + "&limit=1");
     if (!Array.isArray(rows) || !rows.length || !rows[0].creator_id) return json(res, 404, { error: "Study note not found." });
@@ -61,7 +66,7 @@ module.exports = async function handler(req, res) {
       console.error("private upload signed URL:", response.status, result && result.message ? result.message : "no token");
       return json(res, 502, { error: "Could not prepare private PDF upload. Check the server Supabase Secret key and Storage bucket." });
     }
-    return json(res, 200, { bucket: "paid-notes-private", path, token: result.token });
+    return json(res, 200, { bucket: "paid-notes-private", path, token: result.token, max_file_size_bytes: maxPrivatePdfBytes() });
   } catch (error) {
     console.error("private upload ticket:", error.code || error.supabaseCode || error.status || "upstream_error");
     return json(res, 503, { error: "Secure PDF upload is unavailable." });

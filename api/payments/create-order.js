@@ -1,5 +1,6 @@
 const { json, env, getBearer, supabaseUser, supabaseAdmin, verifyPrivatePdfSignature } = require("../_lib/razorpay");
 const { isValidPrivateNotePath } = require("../_lib/marketplace");
+const { buildPurchaseReturnPath } = require("../_lib/payment-return");
 
 module.exports = async function handler(req, res) {
   // Diagnostics are restricted to signed-in admins and return only boolean status.
@@ -168,7 +169,11 @@ module.exports = async function handler(req, res) {
         Authorization: "Basic " + Buffer.from(keyId + ":" + keySecret).toString("base64"),
         "Content-Type": "application/json"
       },
-      body: JSON.stringify({ amount, currency, receipt, notes: { note_id: noteId, buyer_user_id: user.id } })
+      body: JSON.stringify({ amount, currency, receipt, notes: {
+        note_id: noteId,
+        buyer_user_id: user.id,
+        return_path: buildPurchaseReturnPath(noteId)
+      } })
     });
     const rpOrder = await rpResponse.json();
     if (!rpResponse.ok || !rpOrder.id) {
@@ -206,7 +211,8 @@ module.exports = async function handler(req, res) {
 
     return json(res, 200, {
       order_id: rpOrder.id, amount: rpOrder.amount, currency: rpOrder.currency,
-      key_id: keyId, product_title: product.title
+      key_id: keyId, product_title: product.title,
+      note_id: noteId, return_path: buildPurchaseReturnPath(noteId)
     });
   } catch (error) {
     console.error("create-order:", error.message);
@@ -266,6 +272,8 @@ async function findReusableOrder(noteId, buyerId, amount, currency, keyId, keySe
     currency: providerOrder.currency,
     key_id: keyId,
     product_title: productTitle,
+    note_id: noteId,
+    return_path: buildPurchaseReturnPath(noteId),
     reused: true
   };
 }

@@ -1,6 +1,7 @@
 const { json, env, getBearer, supabaseUser, supabaseAdmin, supabaseServiceHeaders } = require("../razorpay");
 const { hasCreatorPdfDuplicate } = require("../marketplace");
 const crypto = require("crypto");
+const { maxPrivatePdfBytes, isPrivatePdfSizeAllowed } = require("../pdf-limits");
 
 module.exports = async function handler(req, res) {
   if (req.method !== "POST") return json(res, 405, { error: "Method not allowed" });
@@ -11,6 +12,10 @@ module.exports = async function handler(req, res) {
     if (!user || !user.id) return json(res, 401, { error: "Your session is invalid or expired." });
     const noteId = String((req.body || {}).note_id || "").trim();
     if (!/^custom-note-[a-zA-Z0-9-]{8,100}$/.test(noteId)) return json(res, 400, { error: "Invalid note_id." });
+    const requestedSize = Number((req.body || {}).file_size_bytes || 0);
+    if (requestedSize && !isPrivatePdfSizeAllowed(requestedSize)) {
+      return json(res, 413, { error: "PDF exceeds the configured private Storage limit.", max_file_size_bytes: maxPrivatePdfBytes() });
+    }
 
     const rows = await supabaseAdmin(
       "study_notes?select=id,creator_id,price,moderation_status&id=eq." + encodeURIComponent(noteId) + "&limit=1"
@@ -46,7 +51,7 @@ module.exports = async function handler(req, res) {
       console.error("free PDF signed upload:", response.status, "signed_upload_unavailable");
       return json(res, 502, { error: "Could not prepare the private PDF upload." });
     }
-    return json(res, 200, { bucket: "notes-private", path, token: result.token });
+    return json(res, 200, { bucket: "notes-private", path, token: result.token, max_file_size_bytes: maxPrivatePdfBytes() });
   } catch (error) {
     console.error("free PDF upload ticket:", error.code || error.status || "upstream_error");
     return json(res, 503, { error: "Secure PDF upload is unavailable." });

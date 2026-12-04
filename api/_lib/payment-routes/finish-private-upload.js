@@ -1,5 +1,6 @@
 const { json, env, getBearer, supabaseUser, supabaseAdmin, supabaseServiceHeaders } = require("../razorpay");
 const { setPaidProductState, hashPrivatePdf, hasCreatorPdfDuplicate, isValidPrivateNotePath } = require("../marketplace");
+const { maxPrivatePdfBytes } = require("../pdf-limits");
 
 async function isAdmin(userId) {
   const profiles = await supabaseAdmin("profiles?select=id,role&id=eq." + encodeURIComponent(userId) + "&limit=1");
@@ -39,15 +40,15 @@ module.exports = async function handler(req, res) {
     const info = await check.json();
     const mime = String(info.contentType || info.mimetype || (info.metadata && info.metadata.mimetype) || "").toLowerCase();
     const size = Number(info.contentLength || info.size || (info.metadata && info.metadata.size) || 0);
-    if ((mime && mime !== "application/pdf") || (size && size > 52428800)) {
-      return json(res, 415, { error: "Only PDF files up to 50 MB are accepted." });
+    if ((mime && mime !== "application/pdf") || (size && size > maxPrivatePdfBytes())) {
+      return json(res, 415, { error: "PDF file type or size exceeds the configured private Storage limit." });
     }
     let pdfSha256;
     try { pdfSha256 = await hashPrivatePdf(path); }
     catch (error) {
       if (error && (error.code === "SUPABASE_SERVICE_ROLE_INVALID" || error.status === 401 || error.status === 403)) throw error;
       if (error && error.status === 404) return json(res, 409, { error: "Uploaded PDF is not present in private storage yet." });
-      return json(res, 415, { error: "Uploaded file is not a valid PDF under 50 MB." });
+      return json(res, 415, { error: "Uploaded file is not a valid PDF within the configured Storage limit." });
     }
 
     const duplicateRows = await supabaseAdmin(

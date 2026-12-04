@@ -1,5 +1,6 @@
 const { env, supabaseAdmin, verifyPrivatePdfSignature, supabaseServiceHeaders } = require("./razorpay");
 const crypto = require("crypto");
+const { maxPrivatePdfBytes } = require("./pdf-limits");
 
 async function getPaidNote(noteId) {
   const rows = await supabaseAdmin(
@@ -40,7 +41,7 @@ async function verifyPrivateNotePdf(note) {
     (info.metadata && info.metadata.mimetype) || ""
   ).toLowerCase();
   const size = Number(info.contentLength || info.size || (info.metadata && info.metadata.size) || 0);
-  if ((mime && mime !== "application/pdf") || (size && size > 52428800)) return false;
+  if ((mime && mime !== "application/pdf") || (size && size > maxPrivatePdfBytes())) return false;
   return verifyPrivatePdfSignature(path);
 }
 
@@ -71,9 +72,9 @@ async function hashStoredPdf(bucket, path) {
       if (chunk.done) break;
       const bytes = Buffer.from(chunk.value);
       size += bytes.length;
-      if (size > 52428800) {
+      if (size > maxPrivatePdfBytes()) {
         try { await reader.cancel(); } catch (_) {}
-        throw new Error("Private PDF exceeds the 50 MB limit.");
+        throw new Error("Private PDF exceeds the configured Storage upload limit.");
       }
       if (prefix.length < 5) prefix = Buffer.concat([prefix, bytes.subarray(0, 5 - prefix.length)]);
       digest.update(bytes);

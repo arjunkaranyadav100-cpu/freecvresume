@@ -2734,8 +2734,9 @@ picker.style.cursor="pointer";
 picker.addEventListener("change",async function(){
 var file=picker.files&&picker.files[0];
 if(!file){picker.remove();return;}
-if(file.size>50*1024*1024){picker.remove();alert("Private PDF storage ki maximum file size 50 MB hai.");return;}
 try{
+var maxPdfBytes=await getConfiguredPrivatePdfMaxBytes();
+if(file.size>maxPdfBytes)throw new Error("Selected PDF exceeds this Production project's configured private Storage limit of "+Math.floor(maxPdfBytes/(1024*1024))+" MB.");
 var buffer=await file.arrayBuffer();
 await savePdfBufferToCache(note.id,buffer);
 await uploadAndPublish(buffer);
@@ -3465,6 +3466,12 @@ var pageChunks = [];
 var totalPages = 1;
 
 if (ext === "pdf") {
+var maxPdfBytes = await getConfiguredPrivatePdfMaxBytes();
+if (file.size > maxPdfBytes) {
+var maxPdfMb = Math.floor(maxPdfBytes / (1024 * 1024));
+e.target.value = "";
+throw new Error("Selected PDF exceeds this Production project's configured private Storage limit of " + maxPdfMb + " MB.");
+}
 var buf = await readFileBufferWithProgress(file, function(loadPct) {
 var mappedPct = Math.max(2, Math.round(loadPct * 0.20));
 updateNoteUploadProgressUI(mappedPct, '<i class="fa-solid fa-cloud-arrow-up mr-1 text-indigo-600"></i> Uploading PDF File (' + mappedPct + '%)...');
@@ -4011,6 +4018,8 @@ var noteId = String(noteObj.id), slug = getNoteCloudSlug(noteObj.title), uploadL
 if (activeCloudUploadsMap[uploadLockKey]) return "";
 activeCloudUploadsMap[uploadLockKey] = true;
 try {
+var uploadLimitBytes = await getConfiguredPrivatePdfMaxBytes();
+if (pdfBuffer.byteLength > uploadLimitBytes) throw new Error("PDF is larger than this Production project's configured private Storage limit (" + Math.floor(uploadLimitBytes / (1024 * 1024)) + " MB).");
 var header = new Uint8Array(pdfBuffer, 0, Math.min(5, pdfBuffer.byteLength));
 if (pdfBuffer.byteLength < 200 || header.length !== 5 || header[0] !== 37 || header[1] !== 80 || header[2] !== 68 || header[3] !== 70 || header[4] !== 45) throw new Error("Selected file is not a valid PDF.");
 if (showToastFlag) showCloudSyncToast("☁️ Uploading PDF '" + (noteObj.title || "").slice(0, 22) + "' to secure cloud storage...", false);
@@ -4019,8 +4028,7 @@ if (Number(noteObj.price) > 0) {
 var authRes = await sbClient.auth.getSession();
 var accessToken = authRes && authRes.data && authRes.data.session ? authRes.data.session.access_token : "";
 if (!accessToken) throw new Error("Paid PDF upload ke liye website account mein sign in karein.");
-var uploadHash = await getCreatorPdfSha256(pdfBuffer);
-var ticketRes = await fetch("/api/payments/create-private-upload", { method:"POST", headers:{"Content-Type":"application/json","Authorization":"Bearer "+accessToken}, body:JSON.stringify({note_id:noteId,pdf_sha256:uploadHash}) });
+var ticketRes = await fetch("/api/payments/create-private-upload", { method:"POST", headers:{"Content-Type":"application/json","Authorization":"Bearer "+accessToken}, body:JSON.stringify({note_id:noteId,file_size_bytes:pdfBuffer.byteLength}) });
 var ticket = await ticketRes.json();
 if (!ticketRes.ok || !ticket.token || !ticket.path) throw new Error(ticket.error || "Private upload ticket nahi mila.");
 var signedUpload = await sbClient.storage.from("paid-notes-private").uploadToSignedUrl(ticket.path,ticket.token,new Blob([pdfBuffer],{type:"application/pdf"}),{contentType:"application/pdf",upsert:false});
@@ -4045,8 +4053,7 @@ return privateMarker;
 var freeAuthRes = await sbClient.auth.getSession();
 var freeAccessToken = freeAuthRes && freeAuthRes.data && freeAuthRes.data.session ? freeAuthRes.data.session.access_token : "";
 if (!freeAccessToken) throw new Error("PDF upload ke baad verification ke liye dobara sign in karein.");
-var freeUploadHash = await getCreatorPdfSha256(pdfBuffer);
-var freeTicketRes = await fetch("/api/payments/create-free-upload", {method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+freeAccessToken},body:JSON.stringify({note_id:noteId,pdf_sha256:freeUploadHash})});
+var freeTicketRes = await fetch("/api/payments/create-free-upload", {method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+freeAccessToken},body:JSON.stringify({note_id:noteId,file_size_bytes:pdfBuffer.byteLength})});
 var freeTicket = await freeTicketRes.json();
 if (!freeTicketRes.ok || freeTicket.bucket!=="notes-private" || !freeTicket.path || !freeTicket.token) throw new Error(freeTicket.error || "Private free-note upload ticket nahi mila.");
 var freeSignedUpload = await sbClient.storage.from("notes-private").uploadToSignedUrl(freeTicket.path,freeTicket.token,new Blob([pdfBuffer],{type:"application/pdf"}),{contentType:"application/pdf",upsert:false});
@@ -4068,6 +4075,18 @@ if(showToastFlag)showCloudSyncToast("⚠️ PDF upload nahi hua: "+(err&&err.mes
 return "";
 }finally{delete activeCloudUploadsMap[uploadLockKey];}
 }
+async function getConfiguredPrivatePdfMaxBytes() {
+var fallback = 50 * 1024 * 1024;
+try {
+var response = await fetch("/api/payments/create-upload?kind=limits", {cache:"no-store"});
+if (!response.ok) return fallback;
+var limits = await response.json();
+var maxBytes = Number(limits && limits.max_file_size_bytes);
+if (!Number.isSafeInteger(maxBytes) || maxBytes < 200 || maxBytes > 150 * 1024 * 1024) return fallback;
+return maxBytes;
+} catch (error) { return fallback; }
+}
+
 async function fetchPdfBufferFromCloud(noteObj, onProgressText) {
 if (!noteObj) return null;
 var slug = getNoteCloudSlug(noteObj.title);
@@ -4599,7 +4618,12 @@ launchOnPageReader(found);
 
 async function openSharedNoteFromUrl() {
 var noteId = "";
-try { noteId = new URLSearchParams(window.location.search).get("shared_note_id") || ""; } catch (e) {}
+var purchaseReturn = false;
+try {
+var returnParams = new URLSearchParams(window.location.search);
+noteId = returnParams.get("shared_note_id") || "";
+purchaseReturn = returnParams.get("purchase_return") === "1";
+} catch (e) {}
 if (!/^custom-note-[A-Za-z0-9-]{8,100}$/.test(noteId)) return;
 switchTab("notes");
 if (!sbClient) {
@@ -4621,6 +4645,16 @@ var product = productResult && productResult.data;
 if (productResult && productResult.error) throw productResult.error;
 if (!product || product.active !== true || product.delivery_ready !== true || product.creator_user_id !== row.creator_id ||
 product.currency !== "INR" || Number(product.amount_paise) !== Math.round(Number(row.price) * 100)) throw new Error("Note not available");
+if (purchaseReturn) {
+var returnSessionResult = await sbClient.auth.getSession();
+var returnSession = returnSessionResult && returnSessionResult.data && returnSessionResult.data.session;
+if (!returnSession || !returnSession.access_token) throw new Error("Sign in again to verify your purchase and open this PDF.");
+var returnEntitlementResponse = await fetch("/api/payments/entitlement?note_id=" + encodeURIComponent(noteId), {
+headers: {"Authorization":"Bearer "+returnSession.access_token}, cache:"no-store"
+});
+var returnEntitlement = await returnEntitlementResponse.json();
+if (!returnEntitlementResponse.ok || returnEntitlement.entitled !== true) throw new Error("Payment access is not verified yet. The PDF remains locked.");
+}
 }
 var verifiedNote = {
 id: row.id, title: row.title, creator: row.creator, content: row.content, category: row.category,
@@ -4632,9 +4666,12 @@ rating: row.rating || 4.9, purchased: false
 var notes = getCustomNotesList().filter(function(item) { return item && String(item.id) !== noteId; });
 notes.unshift(verifiedNote);
 saveCustomNotesList(notes);
+if (purchaseReturn) {
+try { window.history.replaceState({}, "", "/?shared_note_id=" + encodeURIComponent(noteId)); } catch (e) {}
+}
 openCustomNoteReader(noteId);
 } catch (error) {
-alert("This approved study note is currently unavailable.");
+alert(purchaseReturn ? (error && error.message ? error.message : "Purchase access could not be verified. The PDF remains locked.") : "This approved study note is currently unavailable.");
 }
 }
 
@@ -5193,6 +5230,8 @@ try {
   if (!window.Razorpay) throw new Error("Razorpay Checkout is unavailable.");
 
   await new Promise(function(resolve, reject) {
+    var verificationInProgress = false;
+    var verificationComplete = false;
     var checkout = new window.Razorpay({
       key: orderData.key_id,
       amount: orderData.amount,
@@ -5201,6 +5240,8 @@ try {
       description: orderData.product_title || note.title || "Premium Study Note",
       order_id: orderData.order_id,
       handler: async function(response) {
+        if (verificationInProgress || verificationComplete) return;
+        verificationInProgress = true;
         try {
           var verifyResponse = await fetch("/api/payments/verify", {
             method: "POST",
@@ -5214,9 +5255,14 @@ try {
           });
           var accessData = await accessResponse.json();
           if (!accessResponse.ok || accessData.entitled !== true) throw new Error("Payment verify ho gaya, lekin access confirm nahi hua. Please support se sampark karein.");
-          note.purchased = true;
+          var expectedReturnPath = "/?shared_note_id=" + encodeURIComponent(String(note.id)) + "&purchase_return=1";
+          if (String(verifyData.note_id || "") !== String(note.id) || verifyData.return_path !== expectedReturnPath) {
+            throw new Error("Payment was verified, but the purchased PDF return could not be confirmed. Please reopen the note from Purchases.");
+          }
+          verificationComplete = true;
+          window.location.assign(expectedReturnPath);
           resolve(true);
-        } catch (verifyError) { reject(verifyError); }
+        } catch (verifyError) { verificationInProgress = false; reject(verifyError); }
       },
       modal: { ondismiss: function() { reject(new Error("Payment cancel kar diya gaya. Koi PDF unlock nahi hui.")); } },
       theme: { color: "#4f46e5" }
