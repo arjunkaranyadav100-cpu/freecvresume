@@ -2914,10 +2914,8 @@ if (!ok) return;
 markNoteIdDeleted(noteId);
 
 var list = getCustomNotesList();
-var targetTitleKey = "";
 for (var t = 0; t < list.length; t++) {
 if (list[t].id === noteId) {
-targetTitleKey = normalizeNoteTitleKey(list[t].title);
 try { await deletePdfBufferFromCache(list[t].title); } catch (e) {}
 break;
 }
@@ -2952,10 +2950,6 @@ filterMainStudyNotes();
 if (sbClient) {
 try {
 sbClient.from("study_notes").delete().eq("id", noteId).then(function() {}).catch(function() {});
-if (targetTitleKey) {
-var delSlug = getNoteCloudSlug(targetTitleKey);
-sbClient.from("study_notes").delete().like("id", "pdfchunk_" + delSlug + "%").then(function() {}).catch(function() {});
-}
 sbClient.from("study_notes").delete().like("id", "pdfchunk" + noteId + "_%").then(function() {}).catch(function() {});
 } catch (err) {}
 }
