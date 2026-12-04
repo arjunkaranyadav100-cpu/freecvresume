@@ -1064,7 +1064,7 @@ test("buyer history endpoint scopes purchases and entitlement status to the sign
 });
 
 test("Production ledger migration keeps fees separate and makes captured replay idempotently repair shares", () => {
-  const sql = fs.readFileSync(path.join(__dirname, "..", "supabase/migrations/20261204150000_marketplace_revenue_split_and_history.sql"), "utf8");
+  const sql = fs.readFileSync(path.join(__dirname, "..", "supabase/migrations/20261204094012_marketplace_revenue_split_and_history.sql"), "utf8");
   assert.match(sql, /round\(o\.amount_paise::numeric \* 7 \/ 9\)/i);
   assert.match(sql, /platform_share := o\.amount_paise - creator_share/i);
   assert.match(sql, /gateway_fee_paise = coalesce\(p_gateway_fee_paise, gateway_fee_paise\)/i);
