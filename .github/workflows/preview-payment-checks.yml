@@ -1,0 +1,24 @@
+name: Preview payment flow checks
+on:
+  push:
+    branches:
+      - codex/razorpay-hardening-20261130
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Run automated tests
+        run: node --test
+      - name: Syntax check handlers and tests
+        run: |
+          for file in api/_lib/*.js api/payments/*.js tests/*.js; do
+            node --check "$file"
+          done
+          node -e 'const fs=require("node:fs");const html=fs.readFileSync("payment-test-preview.html","utf8");const scripts=[...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g)].map(m=>m[1]).filter(Boolean);for(const script of scripts)new Function(script);if(!scripts.length)throw new Error("No inline script was checked");'

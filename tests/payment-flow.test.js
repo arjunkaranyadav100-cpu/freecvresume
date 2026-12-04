@@ -105,14 +105,76 @@ test("Preview test-status config route is unavailable outside Preview", async ()
   assert.equal(res.body.error, "Preview-only endpoint.");
 });
 
-test("payment diagnostics deliberately return not found without an admin bearer token", async () => {
+test("payment diagnostics require an admin bearer token and return 401 when absent", async () => {
   const handler = require("../api/payments/create-order");
   const res = mockResponse();
 
   await handler(req("GET", { query: { diagnostics: "1" } }), res);
 
-  assert.equal(res.statusCode, 404);
-  assert.equal(res.body.error, "Not found.");
+  assert.equal(res.statusCode, 401);
+  assert.equal(res.body.code, "AUTH_REQUIRED");
+});
+
+test("payment diagnostics return 401 for an invalid session", async () => {
+  global.fetch = async () => response(401, { message: "invalid token" });
+  const handler = require("../api/payments/create-order");
+  const res = mockResponse();
+
+  await handler(req("GET", { headers: { authorization: "Bearer expired-token" }, query: { diagnostics: "1" } }), res);
+
+  assert.equal(res.statusCode, 401);
+  assert.equal(res.body.code, "INVALID_SESSION");
+});
+
+test("payment diagnostics return 403 to a signed-in non-admin", async () => {
+  global.fetch = async (url) => {
+    if (String(url).endsWith("/auth/v1/user")) return response(200, { id: "user-123" });
+    if (String(url).includes("/rest/v1/profiles?")) return response(200, [{ role: "buyer" }]);
+    throw new Error("Unexpected request: " + url);
+  };
+  const handler = require("../api/payments/create-order");
+  const res = mockResponse();
+
+  await handler(req("GET", { headers: { authorization: "Bearer valid-user-token" }, query: { diagnostics: "1" } }), res);
+
+  assert.equal(res.statusCode, 403);
+  assert.equal(res.body.code, "ADMIN_REQUIRED");
+});
+
+test("payment diagnostics return a safe 503 when Preview admin profile lookup fails", async () => {
+  global.fetch = async (url) => {
+    if (String(url).endsWith("/auth/v1/user")) return response(200, { id: "admin-123" });
+    if (String(url).includes("/rest/v1/profiles?")) return response(500, { message: "database failure" });
+    throw new Error("Unexpected request: " + url);
+  };
+  const handler = require("../api/payments/create-order");
+  const res = mockResponse();
+
+  await handler(req("GET", { headers: { authorization: "Bearer valid-admin-token" }, query: { diagnostics: "1" } }), res);
+
+  assert.equal(res.statusCode, 503);
+  assert.equal(res.body.code, "DIAGNOSTICS_UNAVAILABLE");
+  assert.equal(res.body.stage, "admin_profile");
+  assert.doesNotMatch(JSON.stringify(res.body), /service-role-test-key|database failure/);
+});
+
+test("payment diagnostics expose booleans only after authenticated Admin verification", async () => {
+  global.fetch = async (url) => {
+    if (String(url).endsWith("/auth/v1/user")) return response(200, { id: "admin-123" });
+    if (String(url).includes("/rest/v1/profiles?")) return response(200, [{ role: "admin" }]);
+    if (String(url).includes("/rest/v1/marketplace_entitlements?")) return response(200, []);
+    throw new Error("Unexpected request: " + url);
+  };
+  const handler = require("../api/payments/create-order");
+  const res = mockResponse();
+
+  await handler(req("GET", { headers: { authorization: "Bearer valid-admin-token" }, query: { diagnostics: "1" } }), res);
+
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.environment, "preview");
+  assert.equal(res.body.razorpay.mode, "test");
+  assert.equal(res.body.supabase.service_role_valid, true);
+  assert.doesNotMatch(JSON.stringify(res.body), /service-role-test-key|razorpay-test-secret|webhook-test-secret/);
 });
 
 test("Preview test page obtains Supabase configuration from the Preview-only endpoint", () => {
@@ -129,6 +191,7 @@ test("Preview payment controls require verified Admin login and support account 
   assert.match(html, /id="admin-email"[^>]+type="email"/);
   assert.match(html, /id="admin-password"[^>]+type="password"/);
   assert.match(html, /signInWithPassword\(/);
+  assert.match(html, /Supabase Auth: /);
   assert.match(html, /auth\.resend\(\{type:"signup"/);
   assert.match(html, /resetPasswordForEmail\(/);
   assert.match(html, /auth\.updateUser\(\{password:password\}\)/);
@@ -136,8 +199,13 @@ test("Preview payment controls require verified Admin login and support account 
   assert.match(html, /profiles\.role = admin/);
   assert.match(html, /PASSWORD_RECOVERY/);
   assert.match(html, /auth-actions/);
+  assert.match(html, /auth:\{autoRefreshToken:true,persistSession:true,detectSessionInUrl:true\}/);
+  assert.match(html, /client\.auth\.getSession\(\)/);
+  assert.match(html, /event==="TOKEN_REFRESHED"/);
   assert.match(html, /emailRedirectTo:previewRedirectUrl\(\)/);
   assert.match(html, /resetPasswordForEmail\(email,\{redirectTo:previewRedirectUrl\(\)\}\)/);
+  assert.match(html, /async function checkPreviewDiagnostics\(\)/);
+  assert.match(html, /Payment and webhook test controls remain locked/);
   assert.doesNotMatch(html, /localhost:3000/);
   assert.match(html, /test-webhook\.freecvresume\.co\.in\/payment-test-preview\.html/);
   assert.match(html, /id="test-controls" class="row hidden"/);

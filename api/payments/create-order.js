@@ -3,19 +3,27 @@ const { json, env, getBearer, supabaseUser, supabaseAdmin, verifyPrivatePdfSigna
 module.exports = async function handler(req, res) {
   // Diagnostics are restricted to signed-in admins and return only boolean status.
   if (req.method === "GET" && String((req.query || {}).diagnostics || "") === "1") {
+    let diagnosticsStage = "authentication";
     try {
       const token = getBearer(req);
-      if (!token) return json(res, 404, { error: "Not found." });
+      if (!token) return json(res, 401, { error: "Admin sign-in is required.", code: "AUTH_REQUIRED" });
       const user = await supabaseUser(token);
-      if (!user || !user.id) return json(res, 404, { error: "Not found." });
+      if (!user || !user.id) return json(res, 401, { error: "Preview session is invalid or expired.", code: "INVALID_SESSION" });
+      diagnosticsStage = "admin_profile";
       const profiles = await supabaseAdmin(
         "profiles?select=role&id=eq." + encodeURIComponent(user.id) + "&limit=1"
       );
       if (!Array.isArray(profiles) || !profiles.length || profiles[0].role !== "admin") {
-        return json(res, 404, { error: "Not found." });
+        return json(res, 403, { error: "Admin permission is required.", code: "ADMIN_REQUIRED" });
       }
-    } catch (_) {
-      return json(res, 503, { error: "Diagnostics unavailable." });
+    } catch (error) {
+      // Do not log credentials, tokens, request headers, or raw Supabase response bodies.
+      console.error("payment diagnostics failed", { stage: diagnosticsStage, name: error && error.name });
+      return json(res, 503, {
+        error: "Diagnostics unavailable.",
+        code: "DIAGNOSTICS_UNAVAILABLE",
+        stage: diagnosticsStage
+      });
     }
     const environment = process.env.VERCEL_ENV || "unknown";
     const keyId = String(process.env.RAZORPAY_KEY_ID || "").trim();
