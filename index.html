@@ -2202,10 +2202,16 @@ try {
 if (currentAuthMode === "signup") {
 if (!name || !upi) throw new Error("Full Name aur UPI ID dono bharna zaroori hai.");
 localStorage.setItem("fcv_creator_upi_hint_v1_" + email, upi);
+var emailRedirectTo = (IS_PREVIEW_ADMIN_HOST
+? "https://test-webhook.freecvresume.co.in/"
+: "https://www.freecvresume.co.in/");
 var signUpResult = await sbClient.auth.signUp({
 email:email,
 password:pass,
-options:{data:{full_name:name}}
+options:{
+data:{full_name:name},
+emailRedirectTo:emailRedirectTo
+}
 });
 if (signUpResult.error) throw signUpResult.error;
 if (signUpResult.data && signUpResult.data.session && signUpResult.data.user) {
