@@ -2035,8 +2035,9 @@ window.print();
 // =========================================================================
 // SUPABASE CLOUD CONNECTION + CREATOR ACCOUNT AUTH + MARKETPLACE ENGINE
 // =========================================================================
-var SUPABASE_URL = "https://uwdxigjbfljrssjqvfou.supabase.co"; // Connected Supabase Project URL
-var SUPABASE_ANON_KEY = "sb_publishable_kKq5y_Rt1ikt7TI_PiOzeg_xtDAJzRG"; // Fixed lowercase sb_publishable key
+var IS_PREVIEW_ADMIN_HOST = String(location.hostname || "").toLowerCase() === "test-webhook.freecvresume.co.in";
+var SUPABASE_URL = IS_PREVIEW_ADMIN_HOST ? "https://tfuenpqfvudwgcytkwmt.supabase.co" : "https://uwdxigjbfljrssjqvfou.supabase.co";
+var SUPABASE_ANON_KEY = IS_PREVIEW_ADMIN_HOST ? "sb_publishable_z4E9fqgdoaJK6WbM89KahA_7OCVEEog" : "sb_publishable_kKq5y_Rt1ikt7TI_PiOzeg_xtDAJzRG";
 
 var sbClient = null;
 if (window.supabase && SUPABASE_URL.indexOf("https://") === 0) {
