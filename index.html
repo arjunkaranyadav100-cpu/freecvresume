@@ -2687,7 +2687,7 @@ return false;
 }
 }
 
-async function reattachPaidNotePdf(note) {
+function reattachPaidNotePdf(note) {
 var acc=getActiveCreatorAccount();
 if(!acc||acc.role!=="admin"){alert("Admin permission required.");return;}
 if(!note||!note.id){alert("Study note not found.");return;}
@@ -2703,18 +2703,8 @@ await loadAdminModeration();await syncNotesFromSupabase();
 if(published)alert("✅ Original PDF private Cloud mein verified hai aur secure checkout publish ho gaya.");
 else alert("PDF private Cloud mein verified save ho gaya; checkout publish nahi ho saka. Admin panel ka status check karein.");
 }
-try {
-// The creator upload stores the original PDF in IndexedDB. Reuse that exact
-// local copy first so the Admin does not have to reopen Android's file picker.
-var cachedPdf=await loadPdfBufferFromCache(note.id);
-if(!cachedPdf)cachedPdf=await loadPdfBufferFromCache(note.title);
-if(cachedPdf&&cachedPdf.byteLength>200){
-await uploadAndPublish(cachedPdf);
-return;
-}
-}catch(cacheError){
-console.warn("Cached original PDF could not be attached; opening file picker:",cacheError);
-}
+// Open the native picker synchronously during the button's user gesture.
+// An IndexedDB await before opening the picker expires Android Chrome's activation.
 var picker=document.createElement("input");
 picker.type="file";
 picker.accept="application/pdf,.pdf";
@@ -2739,6 +2729,7 @@ await uploadAndPublish(buffer);
 }catch(err){alert("PDF re-upload failed: "+(err&&err.message?err.message:"Please retry."));}
 finally{picker.remove();}
 });
+picker.addEventListener("cancel",function(){picker.remove();});
 document.body.appendChild(picker);
 try { picker.click(); }
 catch (pickerError) { picker.remove(); alert("Android file picker open nahi hua. Admin page ko reload karke dobara try karein."); }
@@ -3909,12 +3900,13 @@ if (Number(noteObj.price) > 0) {
 var authRes = await sbClient.auth.getSession();
 var accessToken = authRes && authRes.data && authRes.data.session ? authRes.data.session.access_token : "";
 if (!accessToken) throw new Error("Paid PDF upload ke liye website account mein sign in karein.");
-var ticketRes = await fetch("/api/payments/create-private-upload", { method:"POST", headers:{"Content-Type":"application/json","Authorization":"Bearer "+accessToken}, body:JSON.stringify({note_id:noteId}) });
+var uploadHash = await getCreatorPdfSha256(pdfBuffer);
+var ticketRes = await fetch("/api/payments/create-private-upload", { method:"POST", headers:{"Content-Type":"application/json","Authorization":"Bearer "+accessToken}, body:JSON.stringify({note_id:noteId,pdf_sha256:uploadHash}) });
 var ticket = await ticketRes.json();
 if (!ticketRes.ok || !ticket.token || !ticket.path) throw new Error(ticket.error || "Private upload ticket nahi mila.");
-var signedUpload = await sbClient.storage.from("paid-notes-private").uploadToSignedUrl(ticket.path,ticket.token,new Blob([pdfBuffer],{type:"application/pdf"}),{contentType:"application/pdf",upsert:true});
+var signedUpload = await sbClient.storage.from("paid-notes-private").uploadToSignedUrl(ticket.path,ticket.token,new Blob([pdfBuffer],{type:"application/pdf"}),{contentType:"application/pdf",upsert:false});
 if (!signedUpload || signedUpload.error) throw new Error(signedUpload && signedUpload.error ? signedUpload.error.message : "Private PDF upload fail hua.");
-var finishRes = await fetch("/api/payments/finish-private-upload", { method:"POST", headers:{"Content-Type":"application/json","Authorization":"Bearer "+accessToken}, body:JSON.stringify({note_id:noteId}) });
+var finishRes = await fetch("/api/payments/finish-private-upload", { method:"POST", headers:{"Content-Type":"application/json","Authorization":"Bearer "+accessToken}, body:JSON.stringify({note_id:noteId,storage_path:ticket.path}) });
 var finishData = await finishRes.json();
 if (!finishRes.ok || finishData.saved !== true || finishData.pdf_signature_verified !== true) throw new Error(finishData.error || "Private PDF verify/save nahi hua.");
 var privateMarker = "private-storage:" + ticket.path;
@@ -3931,51 +3923,26 @@ if (showToastFlag) showCloudSyncToast("✅ Paid PDF private storage mein verify 
 return privateMarker;
 }
 
-var storagePath = "pdfs/" + slug + "_" + noteId + ".pdf";
-var upRes = await Promise.race([
-sbClient.storage.from("notes-pdfs").upload(storagePath,new Blob([pdfBuffer],{type:"application/pdf"}),{upsert:true}),
-new Promise(function(resolve){setTimeout(function(){resolve({error:{message:"Cloud storage upload timed out after 90 seconds."}});},90000);})
-]);
-if (upRes && !upRes.error) {
-var pubObj = sbClient.storage.from("notes-pdfs").getPublicUrl(storagePath);
-if (pubObj && pubObj.data && pubObj.data.publicUrl) {
-var finalUrl = pubObj.data.publicUrl;
-var urlUpdate = await sbClient.from("study_notes").update({url:finalUrl}).eq("id",noteId);
-if (urlUpdate && urlUpdate.error) throw urlUpdate.error;
-noteObj.url = finalUrl;
+var freeAuthRes = await sbClient.auth.getSession();
+var freeAccessToken = freeAuthRes && freeAuthRes.data && freeAuthRes.data.session ? freeAuthRes.data.session.access_token : "";
+if (!freeAccessToken) throw new Error("PDF upload ke baad verification ke liye dobara sign in karein.");
+var freeUploadHash = await getCreatorPdfSha256(pdfBuffer);
+var freeTicketRes = await fetch("/api/payments/create-free-upload", {method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+freeAccessToken},body:JSON.stringify({note_id:noteId,pdf_sha256:freeUploadHash})});
+var freeTicket = await freeTicketRes.json();
+if (!freeTicketRes.ok || freeTicket.bucket!=="notes-private" || !freeTicket.path || !freeTicket.token) throw new Error(freeTicket.error || "Private free-note upload ticket nahi mila.");
+var freeSignedUpload = await sbClient.storage.from("notes-private").uploadToSignedUrl(freeTicket.path,freeTicket.token,new Blob([pdfBuffer],{type:"application/pdf"}),{contentType:"application/pdf",upsert:false});
+if (!freeSignedUpload || freeSignedUpload.error) throw new Error(freeSignedUpload && freeSignedUpload.error ? freeSignedUpload.error.message : "Private PDF upload fail hua.");
+var finishFreeRes = await fetch("/api/payments/finish-free-upload", {method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+freeAccessToken},body:JSON.stringify({note_id:noteId,storage_path:freeTicket.path})});
+var finishFreeData = await finishFreeRes.json();
+if (!finishFreeRes.ok || finishFreeData.saved !== true || !finishFreeData.storage_path) throw new Error(finishFreeData.error || "Uploaded PDF could not be verified and saved.");
+var freePrivateMarker = "private-free-storage:" + finishFreeData.storage_path;
+noteObj.storage_path = finishFreeData.storage_path;
+noteObj.url = freePrivateMarker;
 var list1=getCustomNotesList();
-for(var m=0;m<list1.length;m++) if(String(list1[m].id)===noteId) list1[m].url=finalUrl;
+for(var m=0;m<list1.length;m++) if(String(list1[m].id)===noteId) {list1[m].storage_path=finishFreeData.storage_path;list1[m].url=freePrivateMarker;}
 saveCustomNotesList(list1);
-if(showToastFlag)showCloudSyncToast("✅ PDF cloud par upload ho gaya. Doosre devices par bhi khulega.",true);
-return finalUrl;
-}
-}
-
-var b64Full=await arrayBufferToBase64Async(pdfBuffer);
-if(!b64Full||b64Full.length<50)throw new Error("PDF ko cloud upload ke liye read nahi kiya ja saka.");
-var chunkSize=650000,totalChunks=Math.ceil(b64Full.length/chunkSize),safeNoteKey=noteId.replace(/[^a-zA-Z0-9_-]/g,"_");
-var chunkDelete=await sbClient.from("study_notes").delete().eq("category","_chunk").eq("creator",noteId);
-if(chunkDelete&&chunkDelete.error)throw chunkDelete.error;
-var authUser=await sbClient.auth.getUser();
-var chunkCreatorId=authUser&&authUser.data&&authUser.data.user?authUser.data.user.id:null;
-if(!chunkCreatorId)throw new Error("PDF cloud upload ke liye website account mein sign in karein.");
-for(var c=0;c<totalChunks;c++){
-var part=b64Full.slice(c*chunkSize,(c+1)*chunkSize);
-var pct=Math.round(((c+1)/totalChunks)*100);
-if(showToastFlag)showCloudSyncToast("☁️ PDF cloud mein save ho raha hai ("+pct+"%)...",false);
-var chunkRow={creator_id:chunkCreatorId,moderation_status:"approved",id:"pdfchunk_"+safeNoteKey+"_"+c,title:"PDF_CHUNK",category:"_chunk",subject:"chunk",language:"en",badge:"CHUNK",price:0,creator:noteId,upi:"",content:part,url:String(totalChunks),views:c,sales:0,rating:5};
-var chunkWrite=await sbClient.from("study_notes").upsert([chunkRow],{onConflict:"id"});
-if(chunkWrite&&chunkWrite.error)throw chunkWrite.error;
-}
-var chunkMarkerUrl="sb-chunks:"+safeNoteKey+":"+totalChunks;
-var markerUpdate=await sbClient.from("study_notes").update({url:chunkMarkerUrl}).eq("id",noteId);
-if(markerUpdate&&markerUpdate.error)throw markerUpdate.error;
-noteObj.url=chunkMarkerUrl;
-var list2=getCustomNotesList();
-for(var k=0;k<list2.length;k++)if(String(list2[k].id)===noteId)list2[k].url=chunkMarkerUrl;
-saveCustomNotesList(list2);
-if(showToastFlag)showCloudSyncToast("✅ PDF ke saare parts cloud par save ho gaye.",true);
-return chunkMarkerUrl;
+if(showToastFlag)showCloudSyncToast("✅ Free PDF privately verified. It will be available after Admin approval.",true);
+return freePrivateMarker;
 }catch(err){
 console.error("PDF cloud upload failed:",err);
 if(showToastFlag)showCloudSyncToast("⚠️ PDF upload nahi hua: "+(err&&err.message?err.message:"Please try again."),false);
@@ -3994,16 +3961,26 @@ return head.length === 5 && head[0] === 37 && head[1] === 80 && head[2] === 68 &
 }
 
 // Paid PDFs are delivered only through a short-lived URL after server-side entitlement validation.
-var privatePath = noteObj.storage_path || (String(noteObj.url || "").indexOf("private-storage:") === 0 ? String(noteObj.url).slice("private-storage:".length) : "");
+var noteUrl = String(noteObj.url || "");
+var privatePath = noteObj.storage_path ||
+  (noteUrl.indexOf("private-storage:") === 0 ? noteUrl.slice("private-storage:".length) : "") ||
+  (noteUrl.indexOf("private-free-storage:") === 0 ? noteUrl.slice("private-free-storage:".length) : "");
 if (privatePath) {
 try {
+var freeNotePdf = Number(noteObj.price) <= 0;
+var secureRes;
+if (freeNotePdf) {
+if (onProgressText) onProgressText("🔐 Checking Admin approval and preparing secure free PDF...");
+secureRes = await fetch("/api/payments/free-download?note_id=" + encodeURIComponent(noteObj.id), {cache:"no-store"});
+} else {
 var authState = await sbClient.auth.getSession();
 var buyerToken = authState && authState.data && authState.data.session ? authState.data.session.access_token : "";
 if (!buyerToken) return null;
 if (onProgressText) onProgressText("🔐 Checking paid access and preparing secure PDF...");
-var secureRes = await fetch("/api/payments/private-download?note_id=" + encodeURIComponent(noteObj.id), {
+secureRes = await fetch("/api/payments/private-download?note_id=" + encodeURIComponent(noteObj.id), {
 headers: { "Authorization": "Bearer " + buyerToken }, cache: "no-store"
 });
+}
 var secureData = await secureRes.json();
 if (!secureRes.ok || !secureData.url) return null;
 var privateResp = await fetch(secureData.url, { cache: "no-store" });
@@ -4264,7 +4241,7 @@ var uniqueNoteId=reuseDraft?pendingDraft.id:("custom-note-"+Date.now()+"-"+Math.
 var creatorPdfHash=await getCreatorPdfSha256(pdfBuffer);
 newNote={
 id:uniqueNoteId,title:cleanTitle,category:category,subject:subject,language:language,badge:badge,
-price:price,creator:creator,creatorEmail:authUser&&authUser.email?authUser.email:(acc&&acc.email?acc.email:""),
+price:price,creator:creator,creatorEmail:authUser&&authUser.email?authUser.email:(acc&&acc.email?acc.email:""),pdf_sha256:creatorPdfHash||"",
 creator_id:authUser?authUser.id:"",upi:upi,content:cleanContent,url:extUrl,storage_path:"",
 views:1,sales:0,rating:4.9,purchased:false,hasLocalPdf:!!pdfBuffer,moderation_status:"pending",
 cropHeaderFooter:!!(document.getElementById("upRightsConfirm")&&document.getElementById("upRightsConfirm").checked&&document.getElementById("upCropHeaderFooter")&&document.getElementById("upCropHeaderFooter").checked)
@@ -4278,18 +4255,17 @@ if(duplicateCheck.error)throw new Error("Duplicate check failed: "+duplicateChec
 var duplicateRows=duplicateCheck.data||[];
 var duplicate=duplicateRows.find(function(row){
 if(String(row.id)===String(uniqueNoteId))return false;
-if(creatorPdfHash&&row.pdf_sha256===creatorPdfHash)return true;
-return !creatorPdfHash&&String(row.content||"").trim()===String(cleanContent||"").trim();
+return !!creatorPdfHash&&row.pdf_sha256===creatorPdfHash;
 });
-if(duplicate){alert("Aapne yehi PDF/Content pehle upload kiya hai. Duplicate upload rok diya gaya hai.");return;}
+if(duplicate){alert("This exact PDF was already uploaded by this creator. A different PDF can be uploaded with the same title or subject.");return;}
 }
 var localList=getCustomNotesList();
 var localDuplicate=localList.find(function(row){
 if(String(row.id)===String(uniqueNoteId))return false;
 var sameCreator=String(row.creatorEmail||"").toLowerCase()===String(newNote.creatorEmail||"").toLowerCase();
-return sameCreator&&String(row.content||"").trim()===String(newNote.content||"").trim();
+return sameCreator&&!!creatorPdfHash&&String(row.pdf_sha256||"")===creatorPdfHash;
 });
-if(localDuplicate){alert("Aapne yehi note pehle is device par upload kiya hai. Duplicate upload rok diya gaya hai.");return;}
+if(localDuplicate){alert("This exact PDF was already uploaded by this creator. A different PDF can be uploaded with the same title or subject.");return;}
 
 // Keep the original PDF in IndexedDB before Cloud requests so a failed request can be retried.
 if(pdfBuffer)await savePdfBufferToCache(newNote.id,pdfBuffer);
@@ -4298,7 +4274,7 @@ if(sbClient&&authUser){
 var existingRow=await sbClient.from("study_notes").select("moderation_status").eq("id",uniqueNoteId).maybeSingle();
 var statusToKeep=existingRow&&existingRow.data&&existingRow.data.moderation_status?existingRow.data.moderation_status:"pending";
 var noteWrite=await sbClient.from("study_notes").upsert([{
-id:newNote.id,creator_id:authUser.id,moderation_status:statusToKeep,pdf_sha256:creatorPdfHash||null,
+id:newNote.id,creator_id:authUser.id,moderation_status:statusToKeep,
 title:newNote.title,category:newNote.category,subject:newNote.subject,language:newNote.language,badge:newNote.badge,
 price:newNote.price,creator:newNote.creator,upi:newNote.upi,content:newNote.content,url:newNote.url||"",
 views:newNote.views||1,sales:newNote.sales||0,rating:4.9

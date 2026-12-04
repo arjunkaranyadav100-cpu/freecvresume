@@ -22,8 +22,33 @@ async function supabaseUser(token) {
 }
 // Supabase legacy service_role keys are JWTs and require both headers.
 // New sb_secret_* keys are opaque and must be sent only in the apikey header.
+function serviceRoleKey() {
+  const key = env("SUPABASE_SERVICE_ROLE_KEY").trim();
+  if (key.startsWith("sb_secret_") && key.length > "sb_secret_".length) return key;
+  if (!key.startsWith("eyJ")) {
+    const error = new Error("SUPABASE_SERVICE_ROLE_KEY must be a Supabase service-role or secret key.");
+    error.code = "SUPABASE_SERVICE_ROLE_INVALID";
+    throw error;
+  }
+  let claims;
+  try {
+    const payload = key.split(".")[1];
+    if (!payload) throw new Error("missing JWT payload");
+    claims = JSON.parse(Buffer.from(payload, "base64url").toString("utf8"));
+  } catch (_) {
+    const error = new Error("SUPABASE_SERVICE_ROLE_KEY is not a valid Supabase service-role key.");
+    error.code = "SUPABASE_SERVICE_ROLE_INVALID";
+    throw error;
+  }
+  if (!claims || claims.role !== "service_role") {
+    const error = new Error("SUPABASE_SERVICE_ROLE_KEY is not configured with the service_role role.");
+    error.code = "SUPABASE_SERVICE_ROLE_INVALID";
+    throw error;
+  }
+  return key;
+}
 function supabaseServiceHeaders(extraHeaders = {}) {
-  const serviceKey = env("SUPABASE_SERVICE_ROLE_KEY").trim();
+  const serviceKey = serviceRoleKey();
   const headers = {
     "Content-Type": "application/json",
     ...(extraHeaders || {}),
@@ -57,15 +82,16 @@ async function supabaseAdmin(path, options = {}) {
   }
   return data;
 }
-async function verifyPrivatePdfSignature(path) {
+async function verifyPrivatePdfSignature(path, bucket = "paid-notes-private") {
   const parts = String(path || "").split("/");
-  if (parts.length !== 2 ||
-      !/^[0-9a-f-]{36}$/i.test(parts[0]) ||
-      !/^[A-Za-z0-9_-]{1,180}\.pdf$/i.test(parts[1])) return false;
+  const owner = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+  const note = /^custom-note-[A-Za-z0-9-]{8,100}$/;
+  const legacy = parts.length === 2 && owner.test(parts[0]) && /^[A-Za-z0-9_-]{1,180}\.pdf$/i.test(parts[1]);
+  const versioned = parts.length === 3 && owner.test(parts[0]) && note.test(parts[1]) && owner.test(parts[2].replace(/\.pdf$/i, ""));
+  if (!['paid-notes-private', 'notes-private'].includes(bucket) || (!legacy && !versioned)) return false;
 
-  const serviceKey = env("SUPABASE_SERVICE_ROLE_KEY");
   const response = await fetch(
-    env("SUPABASE_URL") + "/storage/v1/object/paid-notes-private/" +
+    env("SUPABASE_URL") + "/storage/v1/object/" + bucket + "/" +
       parts.map(encodeURIComponent).join("/"),
     {
       headers: supabaseServiceHeaders({ Range: "bytes=0-4" })

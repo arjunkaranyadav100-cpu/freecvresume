@@ -6,6 +6,8 @@ const vm = require("node:vm");
 const { EventEmitter } = require("node:events");
 const { afterEach, beforeEach, test } = require("node:test");
 
+const serviceRoleTestKey = "eyJhbGciOiJub25lIn0.eyJyb2xlIjoic2VydmljZV9yb2xlIn0.signature";
+
 const originalFetch = global.fetch;
 const originalEnv = {};
 const envNames = [
@@ -18,7 +20,7 @@ beforeEach(() => {
   Object.assign(process.env, {
     SUPABASE_URL: "https://supabase.test",
     SUPABASE_ANON_KEY: "anon-test-key",
-    SUPABASE_SERVICE_ROLE_KEY: "service-role-test-key",
+    SUPABASE_SERVICE_ROLE_KEY: serviceRoleTestKey,
     RAZORPAY_KEY_ID: "rzp_test_key",
     RAZORPAY_KEY_SECRET: "razorpay-test-secret",
     RAZORPAY_WEBHOOK_SECRET: "webhook-test-secret",
@@ -180,15 +182,322 @@ test("diagnostics classify Supabase upstream failures safely", async () => {
 
 test("Supabase service-key headers support legacy JWT and new secret key formats", () => {
   const { supabaseServiceHeaders } = require("../api/_lib/razorpay");
-  process.env.SUPABASE_SERVICE_ROLE_KEY = "eyJ.legacy-preview-test";
+  process.env.SUPABASE_SERVICE_ROLE_KEY = serviceRoleTestKey;
   const legacy = supabaseServiceHeaders();
-  assert.equal(legacy.apikey, "eyJ.legacy-preview-test");
-  assert.equal(legacy.Authorization, "Bearer eyJ.legacy-preview-test");
+  assert.equal(legacy.apikey, serviceRoleTestKey);
+  assert.equal(legacy.Authorization, "Bearer " + serviceRoleTestKey);
 
   process.env.SUPABASE_SERVICE_ROLE_KEY = "sb_secret_preview-test";
   const current = supabaseServiceHeaders();
   assert.equal(current.apikey, "sb_secret_preview-test");
   assert.equal(Object.hasOwn(current, "Authorization"), false);
+});
+
+test("Supabase admin helper rejects a publishable or anon JWT as a service key", () => {
+  const { supabaseServiceHeaders } = require("../api/_lib/razorpay");
+  const anonKey = "eyJhbGciOiJub25lIn0.eyJyb2xlIjoiYW5vbiJ9.signature";
+  process.env.SUPABASE_SERVICE_ROLE_KEY = anonKey;
+  assert.throws(
+    () => supabaseServiceHeaders(),
+    error => error.code === "SUPABASE_SERVICE_ROLE_INVALID" && !error.message.includes(anonKey)
+  );
+});
+
+test("private PDF hashing verifies the stored bytes and uses the service-role headers", async () => {
+  const pdf = Buffer.concat([Buffer.from("%PDF-1.7\n"), Buffer.alloc(280, 65)]);
+  const expected = crypto.createHash("sha256").update(pdf).digest("hex");
+  global.fetch = async (url, options) => {
+    assert.equal(url, "https://supabase.test/storage/v1/object/paid-notes-private/11111111-1111-4111-8111-111111111111/custom-note-abcdefgh/33333333-3333-4333-8333-333333333333.pdf");
+    assert.equal(options.headers.apikey, serviceRoleTestKey);
+    assert.equal(options.headers.Authorization, "Bearer " + serviceRoleTestKey);
+    const body = new ReadableStream({ start(controller) { controller.enqueue(pdf); controller.close(); } });
+    return { ok: true, status: 200, body };
+  };
+  const { hashPrivatePdf } = require("../api/_lib/marketplace");
+  assert.equal(await hashPrivatePdf("11111111-1111-4111-8111-111111111111/custom-note-abcdefgh/33333333-3333-4333-8333-333333333333.pdf"), expected);
+});
+
+test("private note paths accept legacy and immutable per-upload objects only for their owner and note", () => {
+  const { isValidPrivateNotePath } = require("../api/_lib/marketplace");
+  const creator = "11111111-1111-4111-8111-111111111111";
+  const note = "custom-note-abcdefgh";
+  assert.equal(isValidPrivateNotePath(creator, note, creator + "/" + note + ".pdf"), true);
+  assert.equal(isValidPrivateNotePath(creator, note, creator + "/" + note + "/33333333-3333-4333-8333-333333333333.pdf"), true);
+  assert.equal(isValidPrivateNotePath(creator, note, "22222222-2222-4222-8222-222222222222/" + note + "/33333333-3333-4333-8333-333333333333.pdf"), false);
+  assert.equal(isValidPrivateNotePath(creator, note, creator + "/custom-note-otherid/33333333-3333-4333-8333-333333333333.pdf"), false);
+  assert.equal(isValidPrivateNotePath(creator, note, creator + "/" + note + "/../secret.pdf"), false);
+});
+
+test("duplicate PDF rule is creator plus exact hash only", () => {
+  const { hasCreatorPdfDuplicate } = require("../api/_lib/marketplace");
+  const samePdf = "a".repeat(64);
+  const differentPdf = "b".repeat(64);
+  const anotherPdf = "c".repeat(64);
+  const rows = [
+    { id: "note-a", creator_id: "creator-a", pdf_sha256: samePdf, title: "History Topic A", category: "history" },
+    { id: "note-b", creator_id: "creator-b", pdf_sha256: samePdf, title: "History Topic A", category: "history" },
+    { id: "note-c", creator_id: "creator-a", pdf_sha256: differentPdf, title: "History Topic A", category: "history" }
+  ];
+  assert.equal(hasCreatorPdfDuplicate(rows, "creator-a", samePdf, "new-note"), true);
+  assert.equal(hasCreatorPdfDuplicate(rows, "creator-b", samePdf, "new-note"), true);
+  assert.equal(hasCreatorPdfDuplicate(rows, "creator-c", samePdf, "new-note"), false);
+  assert.equal(hasCreatorPdfDuplicate(rows, "creator-a", differentPdf, "new-note"), true);
+  assert.equal(hasCreatorPdfDuplicate(rows, "creator-a", anotherPdf, "new-note"), false);
+  assert.equal(hasCreatorPdfDuplicate(rows, "creator-a", differentPdf, "note-c"), false);
+  assert.equal(hasCreatorPdfDuplicate(rows, "creator-a", "", "new-note"), false);
+});
+
+test("Admin moderation uses service-role database access only after verifying the caller", async () => {
+  const handler = require("../api/payments/publish-product");
+  const calls = [];
+  global.fetch = async (url, options = {}) => {
+    calls.push({ url: String(url), options });
+    if (String(url).endsWith("/auth/v1/user")) {
+      assert.equal(options.headers.Authorization, "Bearer admin-access-token");
+      return response(200, { id: "admin-123" });
+    }
+    if (String(url).includes("/rest/v1/profiles?")) {
+      assert.equal(options.headers.apikey, serviceRoleTestKey);
+      assert.equal(options.headers.Authorization, "Bearer " + serviceRoleTestKey);
+      return response(200, [{ role: "admin" }]);
+    }
+    if (String(url).includes("/rest/v1/study_notes?") && options.method === "PATCH") {
+      assert.equal(options.headers.apikey, serviceRoleTestKey);
+      assert.equal(options.headers.Authorization, "Bearer " + serviceRoleTestKey);
+      assert.deepEqual(JSON.parse(options.body), {
+        moderation_status: "approved", moderation_note: null,
+        moderated_at: JSON.parse(options.body).moderated_at, moderated_by: "admin-123"
+      });
+      return response(200, [{ id: "custom-note-abcdefgh", title: "Note", price: 0, creator_id: "creator-1", moderation_status: "approved" }]);
+    }
+    throw new Error("Unexpected request: " + url);
+  };
+  const res = mockResponse();
+  await handler(req("POST", {
+    headers: { authorization: "Bearer admin-access-token" },
+    body: { action: "moderate", note_id: "custom-note-abcdefgh", status: "approved" }
+  }), res);
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.updated, true);
+  assert.equal(calls.filter(c => c.url.includes("/rest/v1/" )).length, 2);
+});
+
+test("free PDF finalization hashes stored bytes and records only verified metadata", async () => {
+  const pdf = Buffer.concat([Buffer.from("%PDF-1.7\n"), Buffer.alloc(280, 66)]);
+  const sha256 = crypto.createHash("sha256").update(pdf).digest("hex");
+  const ownerId = "22222222-2222-4222-8222-222222222222";
+  const objectPath = ownerId + "/custom-note-abcdefgh/33333333-3333-4333-8333-333333333333.pdf";
+  const handler = require("../api/payments/finish-free-upload");
+  const calls = [];
+  global.fetch = async (url, options = {}) => {
+    calls.push({ url: String(url), options });
+    if (String(url).endsWith("/auth/v1/user")) return response(200, { id: ownerId });
+    if (String(url).includes("/storage/v1/object/notes-private/")) {
+      assert.equal(options.headers.apikey, serviceRoleTestKey);
+      const body = new ReadableStream({ start(controller) { controller.enqueue(pdf); controller.close(); } });
+      return { ok: true, status: 200, body };
+    }
+    if (String(url).includes("/rest/v1/study_notes?select=id,creator_id,title,price,moderation_status")) {
+      return response(200, [{ id: "custom-note-abcdefgh", creator_id: ownerId, title: "History A", price: 0, moderation_status: "pending" }]);
+    }
+    if (String(url).includes("/rest/v1/study_notes?select=id,creator_id,pdf_sha256")) return response(200, []);
+    if (String(url).includes("/rest/v1/study_notes?id=eq.custom-note-abcdefgh")) {
+      const body = JSON.parse(options.body);
+      assert.equal(body.pdf_sha256, sha256);
+      assert.match(body.storage_path, new RegExp("^"+ownerId+"/custom-note-abcdefgh/[0-9a-f-]{36}\\.pdf$"));
+      assert.equal(body.url, "");
+      return response(200, [{ storage_path: body.storage_path }]);
+    }
+    throw new Error("Unexpected request: " + url);
+  };
+  const res = mockResponse();
+  await handler(req("POST", {headers:{authorization:"Bearer buyer-access-token"},body:{note_id:"custom-note-abcdefgh",storage_path:objectPath}}), res);
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.saved, true);
+  assert.equal(res.body.pdf_signature_verified, true);
+  assert.equal(res.body.storage_path, objectPath);
+});
+
+test("creator free-PDF upload uses a signed token for the private bucket", async () => {
+  const ownerId="22222222-2222-4222-8222-222222222222";
+  const handler=require("../api/payments/create-free-upload");
+  global.fetch=async(url,options={})=>{
+    const target=String(url);
+    if(target.endsWith("/auth/v1/user"))return response(200,{id:ownerId});
+    if(target.includes("/rest/v1/study_notes?select=id,creator_id,price,moderation_status"))
+      return response(200,[{id:"custom-note-abcdefgh",creator_id:ownerId,price:0,moderation_status:"pending"}]);
+    if(target.includes("/storage/v1/object/upload/sign/notes-private/")){
+      assert.match(target,new RegExp("^https://supabase\\.test/storage/v1/object/upload/sign/notes-private/"+ownerId+"/custom-note-abcdefgh/[0-9a-f-]{36}\\.pdf$"));
+      assert.equal(options.method,"POST");
+      assert.equal(options.headers.apikey,serviceRoleTestKey);
+      assert.deepEqual(JSON.parse(options.body),{upsert:false});
+      return response(200,{token:"one-time-signed-upload-token"});
+    }
+    throw new Error("Unexpected request: "+target);
+  };
+  const res=mockResponse();
+  await handler(req("POST",{headers:{authorization:"Bearer buyer-access-token"},body:{note_id:"custom-note-abcdefgh"}}),res);
+  assert.equal(res.statusCode,200);
+  assert.equal(res.body.bucket,"notes-private");
+  assert.match(res.body.path,new RegExp("^"+ownerId+"/custom-note-abcdefgh/[0-9a-f-]{36}\\.pdf$"));
+  assert.equal(res.body.token,"one-time-signed-upload-token");
+});
+
+test("paid creator upload issues a one-time immutable private path and disables checkout during replacement", async () => {
+  const ownerId = "11111111-1111-4111-8111-111111111111";
+  const calls = [];
+  const handler = require("../api/payments/create-private-upload");
+  global.fetch = async (url, options = {}) => {
+    const target = String(url);
+    calls.push({ target, options });
+    if (target.endsWith("/auth/v1/user")) return response(200, { id: ownerId });
+    if (target.includes("/rest/v1/study_notes?select=id,creator_id,price")) {
+      return response(200, [{ id: "custom-note-abcdefgh", creator_id: ownerId, price: 19 }]);
+    }
+    if (target.includes("/rest/v1/marketplace_products?id=eq.custom-note-abcdefgh")) {
+      assert.equal(options.method, "PATCH");
+      assert.deepEqual(JSON.parse(options.body), { active: false, delivery_ready: false, updated_at: JSON.parse(options.body).updated_at });
+      return response(200, []);
+    }
+    if (target.includes("/storage/v1/object/upload/sign/paid-notes-private/")) {
+      assert.match(target, new RegExp("^https://supabase\\.test/storage/v1/object/upload/sign/paid-notes-private/" + ownerId + "/custom-note-abcdefgh/[0-9a-f-]{36}\\.pdf$"));
+      assert.deepEqual(JSON.parse(options.body), { upsert: false });
+      return response(200, { token: "one-time-paid-upload-token" });
+    }
+    throw new Error("Unexpected request: " + target);
+  };
+  const res = mockResponse();
+  await handler(req("POST", { headers: { authorization: "Bearer buyer-access-token" }, body: { note_id: "custom-note-abcdefgh" } }), res);
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.bucket, "paid-notes-private");
+  assert.equal(res.body.token, "one-time-paid-upload-token");
+  assert.match(res.body.path, new RegExp("^" + ownerId + "/custom-note-abcdefgh/[0-9a-f-]{36}\\.pdf$"));
+  const disableIndex = calls.findIndex(call => call.target.includes("marketplace_products?id="));
+  const signedIndex = calls.findIndex(call => call.target.includes("/object/upload/sign/"));
+  assert.ok(disableIndex >= 0 && signedIndex > disableIndex);
+});
+
+test("paid PDF finalization blocks the same creator’s exact PDF before publishing metadata", async () => {
+  const pdf = Buffer.concat([Buffer.from("%PDF-1.7\n"), Buffer.alloc(280, 67)]);
+  const sha256 = crypto.createHash("sha256").update(pdf).digest("hex");
+  const ownerId = "11111111-1111-4111-8111-111111111111";
+  const objectPath = ownerId + "/custom-note-abcdefgh/33333333-3333-4333-8333-333333333333.pdf";
+  const handler = require("../api/payments/finish-private-upload");
+  const calls = [];
+  global.fetch = async (url, options = {}) => {
+    const target = String(url);
+    calls.push({ target, options });
+    if (target.endsWith("/auth/v1/user")) return response(200, { id: "admin-123" });
+    if (target.includes("/rest/v1/study_notes?select=id,creator_id,price,moderation_status,title")) {
+      return response(200, [{id:"custom-note-abcdefgh",creator_id:ownerId,price:29,moderation_status:"approved",title:"History"}]);
+    }
+    if (target.includes("/rest/v1/profiles?select=id,role")) return response(200, [{id:"admin-123",role:"admin"}]);
+    if (target.includes("/storage/v1/object/info/paid-notes-private/")) {
+      return response(200, {contentType:"application/pdf",contentLength:pdf.length});
+    }
+    if (target.includes("/storage/v1/object/paid-notes-private/")) {
+      const body = new ReadableStream({start(controller){controller.enqueue(pdf);controller.close();}});
+      return {ok:true,status:200,body};
+    }
+    if (target.includes("/rest/v1/study_notes?select=id,creator_id,pdf_sha256")) {
+      assert.match(target, new RegExp("creator_id=eq\\."+ownerId));
+      return response(200, [{id:"another-note",creator_id:ownerId,pdf_sha256:sha256}]);
+    }
+    throw new Error("Unexpected request: "+target);
+  };
+  const res=mockResponse();
+  await handler(req("POST",{headers:{authorization:"Bearer admin-access-token"},body:{note_id:"custom-note-abcdefgh",storage_path:objectPath}}),res);
+  assert.equal(res.statusCode,409);
+  assert.equal(res.body.code,"DUPLICATE_CREATOR_PDF");
+  assert.equal(calls.some(c=>c.target.includes("/rest/v1/study_notes?id=eq.custom-note-abcdefgh")&&c.options.method==="PATCH"),false);
+});
+
+test("free PDF download is locked until Admin approval", async () => {
+  const handler = require("../api/payments/free-download");
+  let storageCalls = 0;
+  global.fetch = async url => {
+    if (String(url).includes("/rest/v1/study_notes?select=id,creator_id,price,moderation_status,storage_path,url")) {
+      return response(200,[{id:"custom-note-abcdefgh",creator_id:"22222222-2222-4222-8222-222222222222",price:0,moderation_status:"pending",storage_path:null,url:""}]);
+    }
+    storageCalls++;
+    throw new Error("Pending free-note PDF must not reach Storage.");
+  };
+  const res=mockResponse();
+  await handler(req("GET",{query:{note_id:"custom-note-abcdefgh"}}),res);
+  assert.equal(res.statusCode,404);
+  assert.equal(storageCalls,0);
+});
+
+test("free PDF endpoint refuses notes that still have a paid marketplace product", async () => {
+  const handler=require("../api/payments/free-download");
+  let storageCalls=0;
+  global.fetch=async url=>{
+    const target=String(url);
+    if(target.includes("/rest/v1/study_notes?select=id,creator_id,price,moderation_status,storage_path,url"))
+      return response(200,[{id:"custom-note-abcdefgh",creator_id:"22222222-2222-4222-8222-222222222222",price:0,moderation_status:"approved",storage_path:"22222222-2222-4222-8222-222222222222/custom-note-abcdefgh.pdf",url:""}]);
+    if(target.includes("/rest/v1/marketplace_products?select=id"))return response(200,[{id:"custom-note-abcdefgh"}]);
+    storageCalls++;
+    throw new Error("Paid product PDF must remain entitlement-gated.");
+  };
+  const res=mockResponse();
+  await handler(req("GET",{query:{note_id:"custom-note-abcdefgh"}}),res);
+  assert.equal(res.statusCode,404);
+  assert.equal(storageCalls,0);
+});
+
+test("approved free PDF receives a short-lived signed private-storage URL", async () => {
+  const ownerId="22222222-2222-4222-8222-222222222222";
+  const path=ownerId+"/custom-note-abcdefgh.pdf";
+  const pdf=Buffer.concat([Buffer.from("%PDF-1.7\n"),Buffer.alloc(280,68)]);
+  const handler=require("../api/payments/free-download");
+  global.fetch=async(url,options={})=>{
+    const target=String(url);
+    if(target.includes("/rest/v1/study_notes?select=id,creator_id,price,moderation_status,storage_path,url"))
+      return response(200,[{id:"custom-note-abcdefgh",creator_id:ownerId,price:0,moderation_status:"approved",storage_path:path,url:""}]);
+    if(target.includes("/rest/v1/marketplace_products?select=id"))return response(200,[]);
+    if(target.includes("/storage/v1/object/info/notes-private/"))
+      return response(200,{contentType:"application/pdf",contentLength:pdf.length});
+    if(target.includes("/storage/v1/object/notes-private/")){
+      assert.equal(options.headers.apikey,serviceRoleTestKey);
+      const body=new ReadableStream({start(controller){controller.enqueue(pdf.subarray(0,5));controller.close();}});
+      return {ok:true,status:206,body};
+    }
+    if(target.includes("/storage/v1/object/sign/notes-private/")){
+      assert.equal(options.method,"POST");
+      assert.deepEqual(JSON.parse(options.body),{expiresIn:120});
+      return response(200,{signedURL:"/object/sign/notes-private/signed-token"});
+    }
+    throw new Error("Unexpected request: "+target);
+  };
+  const res=mockResponse();
+  await handler(req("GET",{query:{note_id:"custom-note-abcdefgh"}}),res);
+  assert.equal(res.statusCode,200);
+  assert.equal(res.body.expires_in,120);
+  assert.equal(res.body.url,"https://supabase.test/storage/v1/object/sign/notes-private/signed-token");
+});
+
+test("Android reattachment opens the file picker before any asynchronous cache lookup", () => {
+  const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
+  const start = html.indexOf("function reattachPaidNotePdf(note)");
+  const end = html.indexOf("async function deleteAdminStudyNote", start);
+  assert.ok(start >= 0 && end > start);
+  const handler = html.slice(start, end);
+  assert.doesNotMatch(handler, /await\s+loadPdfBufferFromCache/);
+  assert.match(handler, /picker\.addEventListener\("change"/);
+  assert.match(handler, /picker\.addEventListener\("cancel"/);
+  assert.ok(handler.indexOf("document.body.appendChild(picker)") < handler.indexOf("picker.click()"));
+});
+
+test("free creator PDFs use signed private storage and approval-gated downloads", () => {
+  const html=fs.readFileSync(path.join(__dirname,"..","index.html"),"utf8");
+  const start=html.indexOf("async function uploadPdfBufferToCloud(");
+  const end=html.indexOf("async function fetchPdfBufferFromCloud",start);
+  assert.ok(start>=0&&end>start);
+  const upload=html.slice(start,end);
+  assert.match(upload,/\/api\/payments\/create-free-upload/);
+  assert.match(upload,/from\("notes-private"\)\.uploadToSignedUrl/);
+  assert.doesNotMatch(upload,/chunkRow\s*=/);
+  assert.match(html,/\/api\/payments\/free-download\?note_id=/);
 });
 
 test("supabaseAdmin preserves status and safe API code on upstream errors", async () => {
@@ -320,7 +629,7 @@ test("private PDF download requires an entitlement and signs only the stored pri
     calls.push({ url: String(url), options });
     if (String(url).endsWith("/auth/v1/user")) return authResponse(url, options);
     if (String(url).includes("marketplace_entitlements?")) return response(200, [{ id: "grant-1" }]);
-    if (String(url).includes("study_notes?")) return response(200, [{ storage_path: "123e4567-e89b-12d3-a456-426614174000/custom-note-paid.pdf" }]);
+    if (String(url).includes("study_notes?")) return response(200, [{ id:"custom-note-paid",creator_id:"123e4567-e89b-12d3-a456-426614174000",storage_path: "123e4567-e89b-12d3-a456-426614174000/custom-note-paid.pdf" }]);
     if (String(url).includes("/storage/v1/object/sign/paid-notes-private/")) {
       return response(200, { signedURL: "/object/sign/paid-notes-private/test?token=signed" });
     }

@@ -1,32 +1,10 @@
-const { json, getBearer, supabaseUser, env, supabaseServiceHeaders } = require("../_lib/razorpay");
+const { json, getBearer, supabaseUser, supabaseAdmin } = require("../_lib/razorpay");
 const { setPaidProductState } = require("../_lib/marketplace");
-
-async function supabaseUserRequest(token, path, options = {}) {
-  const response = await fetch(env("SUPABASE_URL") + "/rest/v1/" + path, {
-    ...options,
-    headers: {
-      "Content-Type": "application/json",
-      apikey: env("SUPABASE_ANON_KEY"),
-      Authorization: "Bearer " + token,
-      ...(options.headers || {})
-    }
-  });
-  const body = await response.text();
-  let data = null;
-  try { data = body ? JSON.parse(body) : null; } catch (_) { data = body; }
-  if (!response.ok) {
-    const error = new Error("Supabase user request failed (" + response.status + "): " + JSON.stringify(data));
-    error.status = response.status;
-    throw error;
-  }
-  return data;
-}
 
 async function requireAdmin(token) {
   const user = await supabaseUser(token);
   if (!user || !user.id) return { error: "Admin session is invalid or expired." };
-  const profiles = await supabaseUserRequest(
-    token,
+  const profiles = await supabaseAdmin(
     "profiles?select=id,role&id=eq." + encodeURIComponent(user.id) + "&limit=1"
   );
   if (!Array.isArray(profiles) || !profiles.length || profiles[0].role !== "admin") {
@@ -56,8 +34,7 @@ module.exports = async function handler(req, res) {
       }
       if (status === "rejected" && !reason) return json(res, 400, { error: "A rejection reason is required." });
 
-      const rows = await supabaseUserRequest(
-        token,
+      const rows = await supabaseAdmin(
         "study_notes?id=eq." + encodeURIComponent(noteId) + "&select=id,title,price,creator_id,moderation_status,storage_path,url",
         {
           method: "PATCH",
@@ -96,8 +73,7 @@ module.exports = async function handler(req, res) {
     }
 
     if (action !== "publish") return json(res, 400, { error: "Unsupported admin action." });
-    const notes = await supabaseUserRequest(
-      token,
+    const notes = await supabaseAdmin(
       "study_notes?select=id,title,price,creator_id,moderation_status,storage_path,url&id=eq." +
         encodeURIComponent(noteId) + "&limit=1"
     );
@@ -111,7 +87,14 @@ module.exports = async function handler(req, res) {
     }
     return json(res, 200, { published: true, pdf_signature_verified: true, product: product.product });
   } catch (error) {
-    console.error("paid product/admin action:", error.message);
-    return json(res, 503, { error: error.message || "Could not securely update this paid note." });
+    const code = error && error.code === "SUPABASE_SERVICE_ROLE_INVALID"
+      ? "SUPABASE_SERVICE_ROLE_INVALID"
+      : error && error.status === 401
+        ? "SUPABASE_SERVICE_ROLE_ACCESS_FAILED"
+        : error && error.status === 403
+          ? "SUPABASE_SERVICE_ROLE_FORBIDDEN"
+          : "ADMIN_OPERATION_FAILED";
+    console.error("paid product/admin action:", code);
+    return json(res, 503, { error: "Could not securely update this note.", code });
   }
 };

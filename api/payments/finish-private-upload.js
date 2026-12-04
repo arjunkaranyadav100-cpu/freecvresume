@@ -1,5 +1,5 @@
-const { json, env, getBearer, supabaseUser, supabaseAdmin, verifyPrivatePdfSignature, supabaseServiceHeaders } = require("../_lib/razorpay");
-const { setPaidProductState } = require("../_lib/marketplace");
+const { json, env, getBearer, supabaseUser, supabaseAdmin, supabaseServiceHeaders } = require("../_lib/razorpay");
+const { setPaidProductState, hashPrivatePdf, hasCreatorPdfDuplicate, isValidPrivateNotePath } = require("../_lib/marketplace");
 
 async function isAdmin(userId) {
   const profiles = await supabaseAdmin("profiles?select=id,role&id=eq." + encodeURIComponent(userId) + "&limit=1");
@@ -27,7 +27,8 @@ module.exports = async function handler(req, res) {
       return json(res, 403, { error: "Only the note creator or a verified admin can finalize this PDF." });
     }
 
-    const path = note.creator_id + "/" + noteId + ".pdf";
+    const path = String((req.body || {}).storage_path || "");
+    if (!isValidPrivateNotePath(note.creator_id, noteId, path)) return json(res, 400, { error: "Invalid private PDF upload path." });
     const check = await fetch(
       env("SUPABASE_URL") + "/storage/v1/object/info/paid-notes-private/" +
       path.split("/").map(encodeURIComponent).join("/"),
@@ -41,15 +42,36 @@ module.exports = async function handler(req, res) {
     if ((mime && mime !== "application/pdf") || (size && size > 52428800)) {
       return json(res, 415, { error: "Only PDF files up to 50 MB are accepted." });
     }
-    if (!(await verifyPrivatePdfSignature(path))) {
-      return json(res, 415, { error: "Uploaded file is not a valid PDF. The file must begin with the %PDF- signature." });
+    let pdfSha256;
+    try { pdfSha256 = await hashPrivatePdf(path); }
+    catch (error) {
+      if (error && (error.code === "SUPABASE_SERVICE_ROLE_INVALID" || error.status === 401 || error.status === 403)) throw error;
+      if (error && error.status === 404) return json(res, 409, { error: "Uploaded PDF is not present in private storage yet." });
+      return json(res, 415, { error: "Uploaded file is not a valid PDF under 50 MB." });
     }
 
-    const savedRows = await supabaseAdmin("study_notes?id=eq." + encodeURIComponent(noteId), {
-      method: "PATCH",
-      headers: { Prefer: "return=representation" },
-      body: JSON.stringify({ storage_path: path, url: "" })
-    });
+    const duplicateRows = await supabaseAdmin(
+      "study_notes?select=id,creator_id,pdf_sha256&creator_id=eq." + encodeURIComponent(note.creator_id) +
+      "&pdf_sha256=eq." + encodeURIComponent(pdfSha256) +
+      "&id=neq." + encodeURIComponent(noteId) + "&limit=1"
+    );
+    if (hasCreatorPdfDuplicate(duplicateRows, note.creator_id, pdfSha256, noteId)) {
+      return json(res, 409, { error: "This creator already uploaded this exact PDF.", code: "DUPLICATE_CREATOR_PDF" });
+    }
+
+    let savedRows;
+    try {
+      savedRows = await supabaseAdmin("study_notes?id=eq." + encodeURIComponent(noteId), {
+        method: "PATCH",
+        headers: { Prefer: "return=representation" },
+        body: JSON.stringify({ storage_path: path, url: "", pdf_sha256: pdfSha256 })
+      });
+    } catch (error) {
+      if (error && error.supabaseCode === "23505") {
+        return json(res, 409, { error: "This creator already uploaded this exact PDF.", code: "DUPLICATE_CREATOR_PDF" });
+      }
+      throw error;
+    }
     if (!Array.isArray(savedRows) || !savedRows.length || savedRows[0].storage_path !== path) {
       throw new Error("Private PDF was verified but the note record did not save its storage path.");
     }
@@ -66,7 +88,7 @@ module.exports = async function handler(req, res) {
       moderation_status: savedRows[0].moderation_status
     });
   } catch (error) {
-    console.error("finish private upload:", error.message);
-    return json(res, 503, { error: error.message || "Could not finalize private PDF upload." });
+    console.error("finish private upload:", error.code || error.supabaseCode || error.status || "upstream_error");
+    return json(res, 503, { error: "Could not securely finalize the private PDF upload." });
   }
 };

@@ -1,4 +1,5 @@
 const { env, supabaseAdmin, verifyPrivatePdfSignature, supabaseServiceHeaders } = require("./razorpay");
+const crypto = require("crypto");
 
 async function getPaidNote(noteId) {
   const rows = await supabaseAdmin(
@@ -10,7 +11,18 @@ async function getPaidNote(noteId) {
 
 function expectedPrivatePath(note) {
   if (!note || !note.creator_id || !note.id) return "";
-  return String(note.creator_id) + "/" + String(note.id) + ".pdf";
+  const path = String(note.storage_path || "");
+  return isValidPrivateNotePath(note.creator_id, note.id, path) ? path : "";
+}
+
+function isValidPrivateNotePath(creatorId, noteId, path) {
+  const parts = String(path || "").split("/");
+  const owner = String(creatorId || "");
+  const id = String(noteId || "");
+  const uuid = "[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}";
+  if (parts.length === 2) return parts[0] === owner && parts[1] === id + ".pdf";
+  return parts.length === 3 && parts[0] === owner && parts[1] === id &&
+    new RegExp("^" + uuid + "\\.pdf$", "i").test(parts[2]);
 }
 
 async function verifyPrivateNotePdf(note) {
@@ -30,6 +42,68 @@ async function verifyPrivateNotePdf(note) {
   const size = Number(info.contentLength || info.size || (info.metadata && info.metadata.size) || 0);
   if ((mime && mime !== "application/pdf") || (size && size > 52428800)) return false;
   return verifyPrivatePdfSignature(path);
+}
+
+async function hashStoredPdf(bucket, path) {
+  const parts = String(path || "").split("/");
+  if (!['paid-notes-private', 'notes-private'].includes(bucket) || !parts.length ||
+      parts.some(part => !part || part === '.' || part === '..' || /[\\\u0000-\u001f]/.test(part))) {
+    throw new Error("PDF storage path is invalid.");
+  }
+  const response = await fetch(
+    env("SUPABASE_URL") + "/storage/v1/object/" + bucket + "/" +
+      parts.map(encodeURIComponent).join("/"),
+    { headers: supabaseServiceHeaders() }
+  );
+  if (!response.ok || !response.body || typeof response.body.getReader !== "function") {
+    if (response.body) { try { await response.body.cancel(); } catch (_) {} }
+    const error = new Error("Private PDF could not be read for verification.");
+    error.status = response.status;
+    throw error;
+  }
+  const reader = response.body.getReader();
+  const digest = crypto.createHash("sha256");
+  let size = 0;
+  let prefix = Buffer.alloc(0);
+  try {
+    while (true) {
+      const chunk = await reader.read();
+      if (chunk.done) break;
+      const bytes = Buffer.from(chunk.value);
+      size += bytes.length;
+      if (size > 52428800) {
+        try { await reader.cancel(); } catch (_) {}
+        throw new Error("Private PDF exceeds the 50 MB limit.");
+      }
+      if (prefix.length < 5) prefix = Buffer.concat([prefix, bytes.subarray(0, 5 - prefix.length)]);
+      digest.update(bytes);
+    }
+  } finally {
+    try { reader.releaseLock(); } catch (_) {}
+  }
+  if (size < 200 || !prefix.subarray(0, 5).equals(Buffer.from("%PDF-", "ascii"))) {
+    throw new Error("Uploaded file is not a valid PDF.");
+  }
+  return digest.digest("hex");
+}
+
+async function hashPrivatePdf(path, bucket = "paid-notes-private") {
+  const parts = String(path || "").split("/");
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+  const legacy = parts.length === 2 && uuid.test(parts[0]) && /^[A-Za-z0-9_-]{1,180}\.pdf$/i.test(parts[1]);
+  const versioned = parts.length === 3 && uuid.test(parts[0]) && /^custom-note-[A-Za-z0-9-]{8,100}$/.test(parts[1]) && uuid.test(parts[2].replace(/\.pdf$/i, ""));
+  if (!legacy && !versioned) {
+    throw new Error("Private PDF path is invalid.");
+  }
+  return hashStoredPdf(bucket, path);
+}
+
+function hasCreatorPdfDuplicate(rows, creatorId, pdfSha256, excludedNoteId) {
+  const hash = String(pdfSha256 || "").toLowerCase();
+  if (!/^[a-f0-9]{64}$/.test(hash) || !creatorId || !Array.isArray(rows)) return false;
+  return rows.some(row => row && String(row.creator_id || "") === String(creatorId) &&
+    String(row.id || "") !== String(excludedNoteId || "") &&
+    String(row.pdf_sha256 || "").toLowerCase() === hash);
 }
 
 async function setPaidProductState(note, active) {
@@ -57,4 +131,4 @@ async function setPaidProductState(note, active) {
   return { ready: !!ready, product: Array.isArray(rows) ? rows[0] || null : rows };
 }
 
-module.exports = { getPaidNote, expectedPrivatePath, verifyPrivateNotePdf, setPaidProductState };
+module.exports = { getPaidNote, expectedPrivatePath, isValidPrivateNotePath, verifyPrivateNotePdf, hashPrivatePdf, hashStoredPdf, hasCreatorPdfDuplicate, setPaidProductState };

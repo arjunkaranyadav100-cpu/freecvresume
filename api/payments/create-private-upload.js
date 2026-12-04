@@ -1,4 +1,6 @@
 const { json, env, getBearer, supabaseUser, supabaseAdmin, supabaseServiceHeaders } = require("../_lib/razorpay");
+const { hasCreatorPdfDuplicate } = require("../_lib/marketplace");
+const crypto = require("crypto");
 
 async function isAdmin(userId) {
   const profiles = await supabaseAdmin("profiles?select=id,role&id=eq." + encodeURIComponent(userId) + "&limit=1");
@@ -23,14 +25,35 @@ module.exports = async function handler(req, res) {
       return json(res, 403, { error: "Only the note creator or a verified admin can attach this PDF." });
     }
 
-    const path = note.creator_id + "/" + noteId + ".pdf";
+    // This is an early UX check only; finish-private-upload re-hashes the
+    // stored bytes and the database unique index is the authoritative guard.
+    const requestedHash = String((req.body || {}).pdf_sha256 || "").toLowerCase();
+    if (/^[a-f0-9]{64}$/.test(requestedHash)) {
+      const duplicates = await supabaseAdmin(
+        "study_notes?select=id,creator_id,pdf_sha256&creator_id=eq." + encodeURIComponent(note.creator_id) +
+        "&pdf_sha256=eq." + requestedHash + "&id=neq." + encodeURIComponent(noteId) + "&limit=1"
+      );
+      if (hasCreatorPdfDuplicate(duplicates, note.creator_id, requestedHash, noteId)) {
+        return json(res, 409, { error: "This creator already uploaded this exact PDF.", code: "DUPLICATE_CREATOR_PDF" });
+      }
+    }
+
+    // Replacing a paid PDF must stop new checkout/download access until the
+    // uploaded bytes are verified and finish-private-upload marks it ready.
+    await supabaseAdmin("marketplace_products?id=eq." + encodeURIComponent(noteId), {
+      method: "PATCH",
+      headers: { Prefer: "return=minimal" },
+      body: JSON.stringify({ active: false, delivery_ready: false, updated_at: new Date().toISOString() })
+    });
+
+    const path = note.creator_id + "/" + noteId + "/" + crypto.randomUUID() + ".pdf";
     const response = await fetch(
       env("SUPABASE_URL") + "/storage/v1/object/upload/sign/paid-notes-private/" +
       path.split("/").map(encodeURIComponent).join("/"),
       {
         method: "POST",
         headers: supabaseServiceHeaders({ "Content-Type": "application/json" }),
-        body: JSON.stringify({ upsert: true })
+        body: JSON.stringify({ upsert: false })
       }
     );
     const result = await response.json();
@@ -40,7 +63,7 @@ module.exports = async function handler(req, res) {
     }
     return json(res, 200, { bucket: "paid-notes-private", path, token: result.token });
   } catch (error) {
-    console.error("private upload ticket:", error.message);
-    return json(res, 503, { error: error.message || "Secure PDF upload is unavailable." });
+    console.error("private upload ticket:", error.code || error.supabaseCode || error.status || "upstream_error");
+    return json(res, 503, { error: "Secure PDF upload is unavailable." });
   }
 };

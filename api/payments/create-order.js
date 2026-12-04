@@ -1,4 +1,5 @@
 const { json, env, getBearer, supabaseUser, supabaseAdmin, verifyPrivatePdfSignature } = require("../_lib/razorpay");
+const { isValidPrivateNotePath } = require("../_lib/marketplace");
 
 module.exports = async function handler(req, res) {
   // Diagnostics are restricted to signed-in admins and return only boolean status.
@@ -139,11 +140,11 @@ module.exports = async function handler(req, res) {
       return json(res, 404, { error: "The study note record is unavailable." });
     }
     const note = notes[0];
-    const expectedPath = String(note.creator_id || "") + "/" + noteId + ".pdf";
+    const expectedPath = String(note.storage_path || "");
     if (note.moderation_status !== "approved" ||
         Number(note.price) * 100 !== amount ||
         !note.creator_id ||
-        note.storage_path !== expectedPath ||
+        !isValidPrivateNotePath(note.creator_id, noteId, expectedPath) ||
         String(note.url || "") !== "") {
       return json(res, 409, { error: "The original PDF is not verified for secure delivery yet. No payment order was created." });
     }
