@@ -2691,12 +2691,34 @@ async function reattachPaidNotePdf(note) {
 var acc=getActiveCreatorAccount();
 if(!acc||acc.role!=="admin"){alert("Admin permission required.");return;}
 if(!note||!note.id){alert("Study note not found.");return;}
+async function uploadAndPublish(buffer) {
+if(!buffer||buffer.byteLength<200)throw new Error("Original PDF cache mein nahi mila.");
+var head=new Uint8Array(buffer,0,Math.min(5,buffer.byteLength));
+if(head.length!==5||head[0]!==37||head[1]!==80||head[2]!==68||head[3]!==70||head[4]!==45)throw new Error("Selected file valid PDF nahi hai.");
+var uploadNote=Object.assign({},note,{price:Number(note.price),moderation_status:note.moderation_status||"approved"});
+var uploaded=await uploadPdfBufferToCloud(uploadNote,buffer,true);
+if(!uploaded)throw new Error("Private PDF upload/verification fail hua. Error details upar dikhengi.");
+var published=await publishPaidNoteForCheckout(note.id,true);
+await loadAdminModeration();await syncNotesFromSupabase();
+if(published)alert("✅ Original PDF private Cloud mein verified hai aur secure checkout publish ho gaya.");
+else alert("PDF private Cloud mein verified save ho gaya; checkout publish nahi ho saka. Admin panel ka status check karein.");
+}
+try {
+// The creator upload stores the original PDF in IndexedDB. Reuse that exact
+// local copy first so the Admin does not have to reopen Android's file picker.
+var cachedPdf=await loadPdfBufferFromCache(note.id);
+if(!cachedPdf)cachedPdf=await loadPdfBufferFromCache(note.title);
+if(cachedPdf&&cachedPdf.byteLength>200){
+await uploadAndPublish(cachedPdf);
+return;
+}
+}catch(cacheError){
+console.warn("Cached original PDF could not be attached; opening file picker:",cacheError);
+}
 var picker=document.createElement("input");
 picker.type="file";
 picker.accept="application/pdf,.pdf";
 picker.setAttribute("aria-label","Choose original study PDF");
-// Keep the input rendered and tappable: Android Chrome can dismiss a display:none
-// file input without returning the selected File to the page.
 picker.style.position="fixed";
 picker.style.left="12px";
 picker.style.top="12px";
@@ -2712,15 +2734,8 @@ if(!file){picker.remove();return;}
 if(file.size>50*1024*1024){picker.remove();alert("Private PDF storage ki maximum file size 50 MB hai.");return;}
 try{
 var buffer=await file.arrayBuffer();
-var head=new Uint8Array(buffer,0,Math.min(5,buffer.byteLength));
-if(buffer.byteLength<200||head.length!==5||head[0]!==37||head[1]!==80||head[2]!==68||head[3]!==70||head[4]!==45)throw new Error("Selected file valid PDF nahi hai.");
-var uploadNote=Object.assign({},note,{price:Number(note.price),moderation_status:note.moderation_status||"approved"});
-var uploaded=await uploadPdfBufferToCloud(uploadNote,buffer,true);
-if(!uploaded)throw new Error("Private PDF upload/verification fail hua. Service key/Cloud permissions check karein.");
-var published=await publishPaidNoteForCheckout(note.id,true);
-await loadAdminModeration();await syncNotesFromSupabase();
-if(published)alert("✅ Original PDF private Cloud mein verified hai aur secure checkout publish ho gaya.");
-else alert("PDF private Cloud mein verified save ho gaya; checkout publish nahi ho saka. Admin panel ka status check karein.");
+await savePdfBufferToCache(note.id,buffer);
+await uploadAndPublish(buffer);
 }catch(err){alert("PDF re-upload failed: "+(err&&err.message?err.message:"Please retry."));}
 finally{picker.remove();}
 });
