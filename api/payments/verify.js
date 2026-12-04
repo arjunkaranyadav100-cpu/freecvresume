@@ -42,7 +42,9 @@ module.exports = async function handler(req, res) {
         p_razorpay_order_id: orderId,
         p_razorpay_payment_id: paymentId,
         p_buyer_user_id: user.id,
-        p_amount_paise: Number(payment.amount)
+        p_amount_paise: Number(payment.amount),
+        p_gateway_fee_paise: Number.isSafeInteger(Number(payment.fee)) ? Number(payment.fee) : null,
+        p_gateway_tax_paise: Number.isSafeInteger(Number(payment.tax)) ? Number(payment.tax) : null
       })
     });
     return json(res, 200, { verified: true, result });

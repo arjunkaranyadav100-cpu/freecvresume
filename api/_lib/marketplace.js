@@ -106,6 +106,18 @@ function hasCreatorPdfDuplicate(rows, creatorId, pdfSha256, excludedNoteId) {
     String(row.pdf_sha256 || "").toLowerCase() === hash);
 }
 
+function splitMarketplaceRevenue(grossPaise) {
+  if (!Number.isSafeInteger(grossPaise) || grossPaise <= 0) {
+    throw new Error("Captured gross amount must be a positive safe integer in paise.");
+  }
+  const gross = BigInt(grossPaise);
+  // Nearest paise, ties up: round(gross * 7 / 9). The platform receives the
+  // remainder, so the two shares always add back to the captured gross.
+  const creator = (14n * gross + 9n) / 18n;
+  const platform = gross - creator;
+  return { creator_share_paise: Number(creator), platform_share_paise: Number(platform) };
+}
+
 async function setPaidProductState(note, active) {
   const amountPaise = Math.round(Number(note && note.price) * 100);
   if (!note || !note.id || !note.creator_id || !Number.isSafeInteger(amountPaise) || amountPaise < 100) {
@@ -131,4 +143,4 @@ async function setPaidProductState(note, active) {
   return { ready: !!ready, product: Array.isArray(rows) ? rows[0] || null : rows };
 }
 
-module.exports = { getPaidNote, expectedPrivatePath, isValidPrivateNotePath, verifyPrivateNotePdf, hashPrivatePdf, hashStoredPdf, hasCreatorPdfDuplicate, setPaidProductState };
+module.exports = { getPaidNote, expectedPrivatePath, isValidPrivateNotePath, verifyPrivateNotePdf, hashPrivatePdf, hashStoredPdf, hasCreatorPdfDuplicate, splitMarketplaceRevenue, setPaidProductState };

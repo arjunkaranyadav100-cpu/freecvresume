@@ -42,7 +42,9 @@ module.exports = async function handler(req, res) {
           p_event_id: eventId,
           p_razorpay_order_id: payment.order_id,
           p_razorpay_payment_id: payment.id,
-          p_amount_paise: Number(payment.amount)
+          p_amount_paise: Number(payment.amount),
+          p_gateway_fee_paise: Number.isSafeInteger(Number(payment.fee)) ? Number(payment.fee) : null,
+          p_gateway_tax_paise: Number.isSafeInteger(Number(payment.tax)) ? Number(payment.tax) : null
         })
       });
       console.info("[razorpay-webhook] processed", { eventId, eventType: "payment.captured" });

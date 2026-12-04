@@ -603,7 +603,7 @@ test("payment verification completes only a captured provider payment for the au
     calls.push({ url: String(url), options });
     if (String(url).endsWith("/auth/v1/user")) return authResponse(url, options);
     if (String(url).includes("/v1/payments/" + paymentId)) {
-      return response(200, { id: paymentId, order_id: orderId, status: "captured", currency: "INR", amount: 100 });
+      return response(200, { id: paymentId, order_id: orderId, status: "captured", currency: "INR", amount: 100, fee: 22, tax: 4 });
     }
     if (String(url).endsWith("/rpc/complete_marketplace_payment")) return response(200, { verified: true });
     throw new Error("Unexpected fetch: " + url);
@@ -622,6 +622,8 @@ test("payment verification completes only a captured provider payment for the au
   assert.ok(completion, "captured payment must reach the database completion RPC");
   assert.equal(JSON.parse(completion.options.body).p_buyer_user_id, "buyer-123");
   assert.equal(JSON.parse(completion.options.body).p_amount_paise, 100);
+  assert.equal(JSON.parse(completion.options.body).p_gateway_fee_paise, 22);
+  assert.equal(JSON.parse(completion.options.body).p_gateway_tax_paise, 4);
 });
 
 test("payment verification keeps the PDF locked when Razorpay has not captured payment", async () => {
@@ -751,7 +753,9 @@ test("captured webhook records the event and delegates payment completion to Sup
     p_event_id: eventId,
     p_razorpay_order_id: "order_test_captured",
     p_razorpay_payment_id: "pay_test_captured",
-    p_amount_paise: 100
+    p_amount_paise: 100,
+    p_gateway_fee_paise: null,
+    p_gateway_tax_paise: null
   });
 });
 
@@ -991,6 +995,83 @@ test("Preview purchase harness creates only one order per fixture before checkou
   const source = html.slice(start, end);
   assert.equal((source.match(/\/api\/payments\/create-order/g) || []).length, 1);
   assert.doesNotMatch(source, /orders\[1\]|Failure in the second mock payment/);
+});
+
+test("creator revenue split uses integer paise, proportional 7:2 rounding, and conserves gross", () => {
+  const { splitMarketplaceRevenue } = require("../api/_lib/marketplace");
+  assert.deepEqual(splitMarketplaceRevenue(900), { creator_share_paise: 700, platform_share_paise: 200 });
+  for (const gross of [100, 101, 199, 500, 900, 999, 12345, 1000000]) {
+    const split = splitMarketplaceRevenue(gross);
+    assert.equal(split.creator_share_paise + split.platform_share_paise, gross);
+    assert.ok(Math.abs(split.creator_share_paise - gross * 7 / 9) <= 0.5);
+  }
+  assert.throws(() => splitMarketplaceRevenue(0), /positive safe integer/);
+});
+
+test("creator history endpoint returns only the signed-in creator's ledger-backed wallet and sales", async () => {
+  const calls = [];
+  global.fetch = async (url, options = {}) => {
+    calls.push({ url: String(url), options });
+    if (String(url).endsWith("/auth/v1/user")) return authResponse(url, options);
+    if (String(url).includes("/marketplace_orders?")) return response(200, [{
+      id: "order-row-1", note_id: "custom-note-owned", amount_paise: 900, currency: "INR", status: "paid", paid_at: "2026-12-04T09:09:09Z"
+    }]);
+    if (String(url).includes("/creator_ledger?")) return response(200, [{
+      order_id: "order-row-1", entry_type: "sale_credit", gross_paise: 900,
+      creator_share_paise: 700, platform_share_paise: 200, net_paise: 700, settlement_status: "pending"
+    }]);
+    if (String(url).includes("/marketplace_products?")) return response(200, [{ id: "custom-note-owned", title: "History notes" }]);
+    if (String(url).includes("/creator_wallets?")) return response(200, []);
+    throw new Error("Unexpected fetch: " + url);
+  };
+  const handler = require("../api/payments/entitlement");
+  const res = mockResponse();
+  await handler(req("GET", { headers: { authorization: "Bearer buyer-access-token" }, query: { history: "creator" } }), res);
+
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.headers["Cache-Control"], "no-store");
+  assert.equal(res.body.wallet.sales_count, 1);
+  assert.equal(res.body.wallet.sales_earnings_paise, 700);
+  assert.equal(res.body.sales[0].platform_share_paise, 200);
+  assert.equal(res.body.sales[0].title, "History notes");
+  assert.ok(calls.filter(call => call.url.includes("/rest/v1/")).every(call => call.options.headers.apikey === serviceRoleTestKey));
+  assert.ok(calls.filter(call => call.url.includes("/rest/v1/")).every(call => call.options.headers.Authorization === "Bearer " + serviceRoleTestKey));
+});
+
+test("buyer history endpoint scopes purchases and entitlement status to the signed-in buyer", async () => {
+  global.fetch = async (url, options = {}) => {
+    if (String(url).endsWith("/auth/v1/user")) return authResponse(url, options);
+    if (String(url).includes("/marketplace_orders?")) {
+      assert.match(String(url), /buyer_user_id=eq\.buyer-123/);
+      return response(200, [{ id: "order-row-1", note_id: "custom-note-owned", amount_paise: 900, currency: "INR", status: "paid", paid_at: "2026-12-04T09:09:09Z" }]);
+    }
+    if (String(url).includes("/marketplace_products?")) return response(200, [{ id: "custom-note-owned", title: "History notes" }]);
+    if (String(url).includes("/marketplace_entitlements?")) {
+      assert.match(String(url), /buyer_user_id=eq\.buyer-123/);
+      return response(200, [{ order_id: "order-row-1", note_id: "custom-note-owned", granted_at: "2026-12-04T09:09:10Z" }]);
+    }
+    throw new Error("Unexpected fetch: " + url);
+  };
+  const handler = require("../api/payments/entitlement");
+  const res = mockResponse();
+  await handler(req("GET", { headers: { authorization: "Bearer buyer-access-token" }, query: { history: "buyer" } }), res);
+
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.purchases.length, 1);
+  assert.equal(res.body.purchases[0].entitled, true);
+  assert.equal(res.body.purchases[0].title, "History notes");
+  assert.equal(JSON.stringify(res.body).includes("buyer-123"), false);
+});
+
+test("Production ledger migration keeps fees separate and makes captured replay idempotently repair shares", () => {
+  const sql = fs.readFileSync(path.join(__dirname, "..", "supabase/migrations/20261204150000_marketplace_revenue_split_and_history.sql"), "utf8");
+  assert.match(sql, /round\(o\.amount_paise::numeric \* 7 \/ 9\)/i);
+  assert.match(sql, /platform_share := o\.amount_paise - creator_share/i);
+  assert.match(sql, /gateway_fee_paise = coalesce\(p_gateway_fee_paise, gateway_fee_paise\)/i);
+  assert.match(sql, /gateway_tax_paise = coalesce\(p_gateway_tax_paise, gateway_tax_paise\)/i);
+  assert.match(sql, /on conflict \(event_id\) do nothing/i);
+  assert.match(sql, /from public, anon, authenticated/i);
+  assert.match(sql, /to service_role/i);
 });
 
 test("edited browser scripts remain syntactically valid JavaScript", () => {
