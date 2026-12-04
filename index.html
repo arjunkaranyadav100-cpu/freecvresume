@@ -2925,7 +2925,7 @@ break;
 
 var filtered = [];
 for (var i = 0; i < list.length; i++) {
-if (list[i].id !== noteId && (!targetTitleKey || normalizeNoteTitleKey(list[i].title) !== targetTitleKey)) {
+if (list[i].id !== noteId) {
 filtered.push(list[i]);
 } else {
 markNoteIdDeleted(list[i].id);
@@ -3579,77 +3579,28 @@ return String(title || "")
 function deduplicateAndCleanNotesList(rawList) {
 if (!Array.isArray(rawList)) return [];
 var deletedMap = getDeletedNoteIdsMap();
-var seenByTitle = {};
 var seenById = {};
 var result = [];
-var duplicateIdsToRemove = [];
 var modified = false;
-
 for (var i = 0; i < rawList.length; i++) {
 var item = rawList[i];
 if (!item || !item.id || deletedMap[item.id] || String(item.id).indexOf("pdfchunk_") === 0 || item.category === "_chunk") {
 modified = true;
 continue;
 }
-if (seenById[item.id]) {
+if (seenById[String(item.id)]) {
 modified = true;
 continue;
 }
-seenById[item.id] = true;
-
-// Clean garbled KrutiDev text in any already-saved note (like "vuqØekf.kdk..." or "Hkh i+ Q'kZ ij]...")
+seenById[String(item.id)] = true;
 if (isGarbledLegacyFontText(item.content)) {
 item.content = generateSmartTopicSEOLines(item.title, item.category || "upsc", item.subject || "gk-gs", 80);
 modified = true;
 }
-
-var tKey = normalizeNoteTitleKey(item.title);
-if (!tKey) tKey = item.id;
-
-if (!seenByTitle[tKey]) {
-seenByTitle[tKey] = item;
 result.push(item);
-} else {
-// Duplicate title found! Merge max views/sales into the kept note and schedule duplicate ID for removal
-var kept = seenByTitle[tKey];
-kept.views = Math.max(parseInt(kept.views || 1, 10), parseInt(item.views || 1, 10));
-kept.sales = Math.max(parseInt(kept.sales || 0, 10), parseInt(item.sales || 0, 10));
-if (!kept.url && item.url) kept.url = item.url;
-if (!kept.purchased && item.purchased) kept.purchased = true;
-duplicateIdsToRemove.push({ dupId: item.id, keptId: kept.id, title: kept.title });
-modified = true;
 }
-}
-
-if (duplicateIdsToRemove.length > 0) {
-try {
-var delMap = getDeletedNoteIdsMap();
-for (var d = 0; d < duplicateIdsToRemove.length; d++) {
-var dupEntry = duplicateIdsToRemove[d];
-delMap[dupEntry.dupId] = true;
-// If the duplicate ID had a cached PDF buffer in IndexedDB, migrate it to keptId and title
-(function(dId, kId, kTitle) {
-loadPdfBufferFromCache(dId).then(function(buf) {
-if (buf && buf.byteLength > 0) {
-savePdfBufferToCache(kId, buf);
-savePdfBufferToCache(kTitle, buf);
-}
-}).catch(function() {});
-if (sbClient) {
-try {
-sbClient.from("study_notes").delete().eq("id", dId).then(function() {}).catch(function() {});
-} catch (e) {}
-}
-})(dupEntry.dupId, dupEntry.keptId, dupEntry.title);
-}
-localStorage.setItem("fcv_deleted_note_ids_v5", JSON.stringify(delMap));
-} catch (e) {}
-}
-
 if (modified) {
-try {
-localStorage.setItem("fcv_custom_notes_v4", JSON.stringify(result));
-} catch (e) {}
+try { localStorage.setItem("fcv_custom_notes_v4", JSON.stringify(result)); } catch (e) {}
 }
 return result;
 }
@@ -4134,12 +4085,12 @@ new Promise(function(resolve) { setTimeout(function() { resolve(null); }, 5000);
 if (res && res.data && res.data.length > 0) {
 var localList = getCustomNotesList();
 var localById = {};
-var localByTitle = {};
+
 var purchasedIds = {};
 for (var p = 0; p < localList.length; p++) {
 if (localList[p].purchased) purchasedIds[localList[p].id] = true;
 localById[localList[p].id] = localList[p];
-localByTitle[normalizeNoteTitleKey(localList[p].title)] = localList[p];
+
 }
 var seenIds = {};
 var merged = [];
@@ -4147,7 +4098,7 @@ for (var r = 0; r < res.data.length; r++) {
 var row = res.data[r];
 if (!row || !row.id || deletedMap[row.id] || String(row.id).indexOf("pdfchunk_") === 0 || row.category === "chunk") continue;
 seenIds[row.id] = true;
-var existingLocal = localById[row.id] || localByTitle[normalizeNoteTitleKey(row.title)];
+var existingLocal = localById[row.id];
 merged.push({
 id: row.id,
 title: row.title,
