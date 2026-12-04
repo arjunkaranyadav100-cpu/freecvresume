@@ -39,8 +39,7 @@
 <!-- Browser Tab Favicon Logo -->
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0%25' y1='0%25' x2='100%25' y2='100%25'%3E%3Cstop offset='0%25' stop-color='%234338ca'/%3E%3Cstop offset='100%25' y2='100%25' stop-color='%237e22ce'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='url(%23g)'/%3E%3Cpath d='M18 14h20l10 10v26a4 4 0 0 1-4 4H18a4 4 0 0 1-4-4V18a4 4 0 0 1 4-4z' fill='%23ffffff'/%3E%3Cpath d='M38 14v10h10z' fill='%23c7d2fe'/%3E%3Crect x='20' y='28' width='16' height='3.5' rx='1.75' fill='%234338ca'/%3E%3Crect x='20' y='35' width='22' height='3' rx='1.5' fill='%2394a3b8'/%3E%3Crect x='20' y='41' width='18' height='3' rx='1.5' fill='%2394a3b8'/%3E%3Ccircle cx='46' cy='46' r='11' fill='%23fbbf24'/%3E%3Cpath d='M46 39l2 4.5 4.5 2-4.5 2-2 4.5-2-4.5-4.5-2 4.5-2z' fill='%230f172a'/%3E%3C/svg%3E">
 
-<!-- Google AdSense Verification Script -->
-<!-- AdSense loader is activated only after the visitor accepts optional advertising cookies. -->
+<!-- AdSense scripts are disabled until site approval and consent readiness are verified. -->
 
 <script src="https://cdn.tailwindcss.com"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
@@ -2982,6 +2981,11 @@ listHtml += '<div class="bg-slate-50 hover:bg-indigo-50/40 border border-slate-2
 '<button type="button" data-open-note="' + item.id + '" onclick="openCustomNoteReader(this.getAttribute("data-open-note"))" class="bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-extrabold px-3 py-2 rounded-xl shadow-xs cursor-pointer flex items-center gap-1">' +
 '<i class="fa-solid fa-book-open"></i> Open PDF' +
 '</button>' +
+(item.moderation_status === "approved" && item.storage_path
+? '<button type="button" data-share-note="' + encodeURIComponent(String(item.id)) + '" onclick="shareCreatorNote(this.getAttribute(\'data-share-note\'))" class="bg-violet-100 hover:bg-violet-200 text-violet-900 text-[11px] font-extrabold px-3 py-2 rounded-xl shadow-xs cursor-pointer flex items-center gap-1" aria-label="Share approved PDF">' +
+'<i class="fa-solid fa-share-nodes"></i> Share' +
+'</button>'
+: '') +
 '<button type="button" data-edit-note="' + item.id + '" onclick="editCreatorNote(this.getAttribute("data-edit-note"))" class="bg-amber-100 hover:bg-amber-200 text-amber-900 text-[11px] font-extrabold px-3 py-2 rounded-xl shadow-xs cursor-pointer flex items-center gap-1">' +
 '<i class="fa-solid fa-pen"></i> Edit' +
 '</button>' +
@@ -4593,6 +4597,90 @@ renderCreatorDashboard();
 launchOnPageReader(found);
 }
 
+async function openSharedNoteFromUrl() {
+var noteId = "";
+try { noteId = new URLSearchParams(window.location.search).get("shared_note_id") || ""; } catch (e) {}
+if (!/^custom-note-[A-Za-z0-9-]{8,100}$/.test(noteId)) return;
+switchTab("notes");
+if (!sbClient) {
+alert("Study notes are temporarily unavailable. Please try again shortly.");
+return;
+}
+try {
+var noteResult = await sbClient.from("study_notes")
+.select("id,title,creator,content,category,subject,language,badge,price,moderation_status,creator_id,storage_path,views,sales,rating")
+.eq("id", noteId).eq("moderation_status", "approved").maybeSingle();
+var row = noteResult && noteResult.data;
+if (noteResult && noteResult.error) throw noteResult.error;
+if (!row || !row.storage_path || row.moderation_status !== "approved") throw new Error("Note not available");
+if (Number(row.price) > 0) {
+var productResult = await sbClient.from("marketplace_products")
+.select("id,amount_paise,currency,creator_user_id,active,delivery_ready")
+.eq("id", noteId).eq("active", true).eq("delivery_ready", true).maybeSingle();
+var product = productResult && productResult.data;
+if (productResult && productResult.error) throw productResult.error;
+if (!product || product.active !== true || product.delivery_ready !== true || product.creator_user_id !== row.creator_id ||
+product.currency !== "INR" || Number(product.amount_paise) !== Math.round(Number(row.price) * 100)) throw new Error("Note not available");
+}
+var verifiedNote = {
+id: row.id, title: row.title, creator: row.creator, content: row.content, category: row.category,
+subject: row.subject, language: row.language || "english", badge: row.badge, price: Number(row.price || 0),
+moderation_status: row.moderation_status, creator_id: row.creator_id, storage_path: row.storage_path,
+url: "private-storage:" + row.storage_path, views: row.views || 1, sales: row.sales || 0,
+rating: row.rating || 4.9, purchased: false
+};
+var notes = getCustomNotesList().filter(function(item) { return item && String(item.id) !== noteId; });
+notes.unshift(verifiedNote);
+saveCustomNotesList(notes);
+openCustomNoteReader(noteId);
+} catch (error) {
+alert("This approved study note is currently unavailable.");
+}
+}
+
+async function shareCreatorNote(encodedNoteId) {
+var acc = getActiveCreatorAccount();
+var noteId = "";
+try { noteId = decodeURIComponent(String(encodedNoteId || "")); } catch (e) {}
+if (!acc || !noteId || !/^custom-note-[A-Za-z0-9-]{8,100}$/.test(noteId)) {
+alert("Please sign in to the creator account that owns this PDF.");
+return;
+}
+var note = getCustomNotesList().find(function(item) { return String(item.id) === noteId; });
+if (!note || !isNoteOwnedByCreator(note, acc)) {
+alert("You can share only a PDF in your own creator library.");
+return;
+}
+if (note.moderation_status !== "approved" || !note.storage_path) {
+alert("This PDF can be shared after it is approved and its private file is saved.");
+return;
+}
+var url = "https://www.freecvresume.co.in/notes/" + encodeURIComponent(noteId);
+var shareData = { title: note.title || "Study note", text: (note.title || "Study note") + " by " + (note.creator || acc.name || "FreeCV creator"), url: url };
+try {
+if (navigator.share) {
+await navigator.share(shareData);
+return;
+}
+if (navigator.clipboard && navigator.clipboard.writeText) {
+await navigator.clipboard.writeText(url);
+alert("Share link copied. You can paste it into WhatsApp or another app.");
+return;
+}
+window.prompt("Copy this share link and paste it into WhatsApp or another app:", url);
+} catch (error) {
+if (error && error.name === "AbortError") return;
+try {
+if (navigator.clipboard && navigator.clipboard.writeText) {
+await navigator.clipboard.writeText(url);
+alert("Share link copied. You can paste it into WhatsApp or another app.");
+return;
+}
+} catch (copyError) {}
+window.prompt("Copy this share link and paste it into WhatsApp or another app:", url);
+}
+}
+
 var pdfMemoryCacheMap = {};
 var currentRenderJobId = 0;
 var activeReaderRequestId = 0;
@@ -5892,7 +5980,7 @@ restoreCreatorSession();
 updateDynamicSEOForNotes();
 updateWalletUI();
 filterMainStudyNotes();
-syncNotesFromSupabase();
+syncNotesFromSupabase().then(function() { return openSharedNoteFromUrl(); });
 });
 </script>
 
@@ -6024,7 +6112,7 @@ syncNotesFromSupabase();
 </style>
 <section id="cookie-consent" role="dialog" aria-modal="true" aria-labelledby="cookie-title" hidden>
  <h2 id="cookie-title" style="font-size:17px;font-weight:800;margin:0 0 8px">Your privacy choices</h2>
- <p style="font-size:13px;line-height:1.55;color:#475569;margin:0 0 14px">We use essential browser storage to operate this website. If you agree, Google AdSense may use advertising cookies and similar technologies to deliver and measure ads. You can reject optional advertising cookies or change your choice later in Cookie Settings. Read our <a href="/privacy-policy.html" style="color:#4338ca;text-decoration:underline">Privacy Policy</a> and <a href="/cookie-policy.html" style="color:#4338ca;text-decoration:underline">Cookie Policy</a>.</p>
+ <p style="font-size:13px;line-height:1.55;color:#475569;margin:0 0 14px">Optional advertising is currently disabled. If ads are enabled after review, your choice below will control optional advertising cookies. Essential browser storage continues to support site features. Read our <a href="/privacy-policy.html" style="color:#4338ca;text-decoration:underline">Privacy Policy</a> and <a href="/cookie-policy.html" style="color:#4338ca;text-decoration:underline">Cookie Policy</a>.</p>
  <div class="cookie-actions" style="display:flex;flex-wrap:wrap;gap:8px">
   <button type="button" onclick="saveCookieChoice(true)" style="background:#4338ca;color:#fff">Accept advertising cookies</button>
   <button type="button" onclick="saveCookieChoice(false)" style="background:#e2e8f0;color:#0f172a">Reject optional cookies</button>
@@ -6034,7 +6122,7 @@ syncNotesFromSupabase();
 <section id="cookie-settings" role="dialog" aria-modal="true" aria-labelledby="cookie-settings-title" hidden style="position:fixed;inset:0;z-index:10060;background:rgba(15,23,42,.65);padding:16px;align-items:center;justify-content:center">
  <div style="background:#fff;color:#0f172a;width:min(100%,480px);padding:22px;border-radius:18px;max-height:85vh;overflow:auto">
   <h2 id="cookie-settings-title" style="font-size:18px;font-weight:800;margin:0 0 10px">Cookie settings</h2>
-  <p style="font-size:13px;line-height:1.55;color:#475569">Essential storage is required for core site features and cannot be switched off here. Advertising cookies are optional. If enabled, the Google AdSense script may load.</p>
+  <p style="font-size:13px;line-height:1.55;color:#475569">Essential storage is required for core site features and cannot be switched off here. Optional advertising is currently disabled. Your saved choice will be respected if compliant ads are enabled later.</p>
   <p id="cookie-current-choice" style="font-size:12px;color:#64748b;margin:12px 0">Current choice: not set</p>
   <div style="display:flex;flex-wrap:wrap;gap:8px">
    <button type="button" onclick="saveCookieChoice(true)" style="background:#4338ca;color:#fff">Allow advertising cookies</button>
@@ -6048,22 +6136,12 @@ syncNotesFromSupabase();
 (function(){
  var KEY="fcv_cookie_choice_v1";
  function getChoice(){try{return localStorage.getItem(KEY)}catch(e){return null}}
- function loadAds(){
-  if(window.__fcvAdsLoaded)return;
-  window.__fcvAdsLoaded=true;
-  var sc=document.createElement("script");
-  sc.async=true;
-  sc.src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9375037798816963";
-  sc.crossOrigin="anonymous";
-  document.head.appendChild(sc);
- }
  window.saveCookieChoice=function(allow){
   try{localStorage.setItem(KEY,allow?"accepted":"rejected")}catch(e){}
   var banner=document.getElementById("cookie-consent");
   var settings=document.getElementById("cookie-settings");
   if(banner){banner.hidden=true;banner.style.display="none";}
   if(settings){settings.hidden=true;settings.style.display="none";}
-  if(allow)loadAds();
   var label=document.getElementById("cookie-current-choice");
   if(label)label.textContent="Current choice: "+(allow?"Advertising cookies allowed":"Optional advertising cookies rejected");
  };
@@ -6078,8 +6156,7 @@ syncNotesFromSupabase();
  window.closeCookieSettings=function(){var panel=document.getElementById("cookie-settings");if(panel){panel.hidden=true;panel.style.display="none"}};
  document.addEventListener("DOMContentLoaded",function(){
   var choice=getChoice();
-  if(choice==="accepted")loadAds();
-  else if(choice==="rejected")return;
+  if(choice==="accepted"||choice==="rejected")return;
   else {var banner=document.getElementById("cookie-consent");if(banner){banner.hidden=false;banner.style.display="block"}}
  });
 })();

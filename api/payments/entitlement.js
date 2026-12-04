@@ -1,5 +1,129 @@
 const { json, getBearer, supabaseUser, supabaseAdmin } = require("../_lib/razorpay");
 
+function htmlEscape(value) {
+  return String(value == null ? "" : value).replace(/[&<>\"']/g, character => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;"
+  })[character]);
+}
+
+function shareHtml(note, price) {
+  const id = encodeURIComponent(String(note.id));
+  const canonical = "https://www.freecvresume.co.in/notes/" + id;
+  const title = String(note.title || "Study note").slice(0, 180);
+  const creator = String(note.creator || "FreeCV Study Hub").slice(0, 120);
+  const category = String(note.category || "Study notes").replace(/[-_]+/g, " ").slice(0, 80);
+  const subject = String(note.subject || "Study material").replace(/[-_]+/g, " ").slice(0, 80);
+  const language = String(note.language || "As listed").slice(0, 40);
+  const description = String(note.content || "Creator-provided study material.")
+    .replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, 500) || "Creator-provided study material.";
+  const summary = description.slice(0, 180);
+  const cta = "/?shared_note_id=" + id;
+  const priceLabel = price > 0 ? "₹" + price.toFixed(2) : "Free";
+  const action = price > 0 ? "View sample and buy securely" : "Open free note";
+  const jsonLd = JSON.stringify({
+    "@context": "https://schema.org", "@type": "CreativeWork", name: title,
+    description: summary, author: { "@type": "Person", name: creator },
+    url: canonical, inLanguage: language,
+    ...(price > 0 ? { offers: { "@type": "Offer", price: price.toFixed(2), priceCurrency: "INR", url: canonical } } : {})
+  }).replace(/</g, "\\u003c");
+  return "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">" +
+    "<title>" + htmlEscape(title) + " | Study Notes | FreeCVResume</title>" +
+    "<meta name=\"description\" content=\"" + htmlEscape(summary) + "\"><meta name=\"robots\" content=\"index,follow\">" +
+    "<link rel=\"canonical\" href=\"" + canonical + "\"><meta property=\"og:type\" content=\"article\">" +
+    "<meta property=\"og:url\" content=\"" + canonical + "\"><meta property=\"og:title\" content=\"" + htmlEscape(title) + "\">" +
+    "<meta property=\"og:description\" content=\"" + htmlEscape(summary) + "\"><meta name=\"twitter:card\" content=\"summary\">" +
+    "<script type=\"application/ld+json\">" + jsonLd + "</script><style>" +
+    "*{box-sizing:border-box}body{margin:0;background:#f1f5f9;color:#0f172a;font:16px/1.6 system-ui,-apple-system,Segoe UI,sans-serif}" +
+    "main{max-width:760px;margin:7vh auto;padding:28px;background:#fff;border:1px solid #e2e8f0;border-radius:22px;box-shadow:0 16px 48px #0f172a12}" +
+    "a{color:#4338ca}.brand{font-weight:900;color:#312e81;text-decoration:none}.tag{display:inline-block;margin:18px 0 4px;padding:4px 10px;border-radius:999px;background:#eef2ff;color:#3730a3;font-size:12px;font-weight:800}" +
+    "h1{line-height:1.2;margin:6px 0 8px}.meta{color:#475569;font-size:14px}.description{white-space:pre-wrap;color:#334155}" +
+    ".price{font-weight:900;font-size:20px;margin:24px 0 14px}.cta{display:inline-block;background:#4338ca;color:white;text-decoration:none;font-weight:800;padding:13px 18px;border-radius:12px}" +
+    ".notice{color:#64748b;font-size:12px;margin-top:18px}footer{border-top:1px solid #e2e8f0;margin-top:28px;padding-top:18px;font-size:12px;display:flex;gap:14px;flex-wrap:wrap}" +
+    "@media(max-width:600px){main{margin:12px;padding:22px;border-radius:18px}.cta{display:block;text-align:center}}" +
+    "</style></head><body><main><a class=\"brand\" href=\"/\">FreeCVResume</a><div class=\"tag\">" + htmlEscape(category) + "</div>" +
+    "<h1>" + htmlEscape(title) + "</h1><p class=\"meta\">By " + htmlEscape(creator) + " · " + htmlEscape(subject) + " · " + htmlEscape(language) + "</p>" +
+    "<p class=\"description\">" + htmlEscape(description) + "</p><p class=\"price\">" + htmlEscape(priceLabel) + "</p>" +
+    "<a class=\"cta\" href=\"" + cta + "\">" + htmlEscape(action) + "</a>" +
+    "<p class=\"notice\">Paid PDFs remain protected. A purchase is verified by the payment server and the private file is delivered only after buyer entitlement is confirmed.</p>" +
+    "<footer><a href=\"/about.html\">About</a><a href=\"/privacy-policy.html\">Privacy</a><a href=\"/terms.html\">Terms</a><a href=\"/contact.html\">Contact</a></footer>" +
+    "</main></body></html>";
+}
+
+async function loadPublicShareNote(noteId) {
+  if (!/^custom-note-[A-Za-z0-9-]{8,100}$/.test(noteId)) return null;
+  const base = process.env.SUPABASE_URL;
+  const anonKey = process.env.SUPABASE_ANON_KEY;
+  if (!base || !anonKey) throw new Error("Public Supabase configuration is unavailable.");
+  const headers = { apikey: anonKey, Accept: "application/json" };
+  const query = "study_notes?select=id,title,creator,content,category,subject,language,price,moderation_status,creator_id,storage_path&id=eq." +
+    encodeURIComponent(noteId) + "&moderation_status=eq.approved&limit=1";
+  const response = await fetch(base + "/rest/v1/" + query, { headers });
+  if (!response.ok) throw new Error("Public note lookup failed.");
+  const rows = await response.json();
+  const note = Array.isArray(rows) && rows.length === 1 ? rows[0] : null;
+  if (!note || !note.storage_path || note.moderation_status !== "approved") return null;
+  const price = Number(note.price || 0);
+  if (!Number.isFinite(price) || price < 0) return null;
+  if (price > 0) {
+    const productResponse = await fetch(base + "/rest/v1/marketplace_products?select=id,amount_paise,currency,creator_user_id,active,delivery_ready&id=eq." +
+      encodeURIComponent(noteId) + "&active=eq.true&delivery_ready=eq.true&limit=1", { headers });
+    if (!productResponse.ok) throw new Error("Public product lookup failed.");
+    const products = await productResponse.json();
+    const product = Array.isArray(products) && products.length === 1 ? products[0] : null;
+    if (!product || product.active !== true || product.delivery_ready !== true ||
+        product.creator_user_id !== note.creator_id || product.currency !== "INR" ||
+        Number(product.amount_paise) !== Math.round(price * 100)) return null;
+  }
+  return { note, price };
+}
+
+async function loadPublicNoteSitemap() {
+  const base = process.env.SUPABASE_URL;
+  const anonKey = process.env.SUPABASE_ANON_KEY;
+  if (!base || !anonKey) throw new Error("Public Supabase configuration is unavailable.");
+  const headers = { apikey: anonKey, Accept: "application/json" };
+  const notes = [];
+  const pageSize = 500;
+  for (let offset = 0; ; offset += pageSize) {
+    const query = "study_notes?select=id,price,creator_id,storage_path&moderation_status=eq.approved&category=neq._chunk&storage_path=not.is.null&order=id.asc&limit=" +
+      pageSize + "&offset=" + offset;
+    const response = await fetch(base + "/rest/v1/" + query, { headers });
+    if (!response.ok) throw new Error("Public sitemap note lookup failed.");
+    const rows = await response.json();
+    if (!Array.isArray(rows)) throw new Error("Public sitemap response is invalid.");
+    notes.push(...rows.filter(row => row && /^custom-note-[A-Za-z0-9-]{8,100}$/.test(String(row.id || "")) && row.storage_path));
+    if (rows.length < pageSize) break;
+  }
+  const paidNotes = notes.filter(note => Number(note.price) > 0);
+  const purchasable = new Map();
+  for (let offset = 0; offset < paidNotes.length; offset += 100) {
+    const group = paidNotes.slice(offset, offset + 100);
+    const ids = group.map(note => String(note.id)).join(",");
+    const query = "marketplace_products?select=id,amount_paise,creator_user_id,active,delivery_ready&active=eq.true&delivery_ready=eq.true&id=in.(" + ids + ")&limit=100";
+    const response = await fetch(base + "/rest/v1/" + query, { headers });
+    if (!response.ok) throw new Error("Public sitemap product lookup failed.");
+    const rows = await response.json();
+    if (!Array.isArray(rows)) throw new Error("Public sitemap product response is invalid.");
+    for (const row of rows) {
+      if (row && row.active === true && row.delivery_ready === true) purchasable.set(row.id, row);
+    }
+  }
+  const urls = notes.filter(note => {
+    if (Number(note.price) <= 0) return true;
+    const product = purchasable.get(note.id);
+    return !!product && product.creator_user_id === note.creator_id && Number(product.amount_paise) === Math.round(Number(note.price) * 100);
+  }).map(note => "https://www.freecvresume.co.in/notes/" + encodeURIComponent(note.id));
+  return "<?xml version=\"1.0\" encoding=\"UTF-8\"?><urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">" +
+    urls.map(url => "<url><loc>" + url + "</loc></url>").join("") + "</urlset>";
+}
+
+function sendShareNotFound(res) {
+  res.status(404).setHeader("Content-Type", "text/html; charset=utf-8");
+  res.setHeader("X-Robots-Tag", "noindex, nofollow");
+  res.setHeader("Cache-Control", "no-store");
+  return res.send("<!doctype html><html lang=\"en\"><meta charset=\"utf-8\"><meta name=\"robots\" content=\"noindex\"><title>Note unavailable | FreeCVResume</title><main><h1>Note unavailable</h1><p>This approved PDF listing is not currently available.</p><a href=\"/\">Visit FreeCVResume</a></main></html>");
+}
+
 function listParam(values) {
   return "in.(" + values.map(value => encodeURIComponent(String(value)).replace(/[!'()*]/g, character =>
     "%" + character.charCodeAt(0).toString(16).toUpperCase()
@@ -92,6 +216,46 @@ async function loadMarketplaceHistory(user, mode) {
 
 module.exports = async function handler(req, res) {
   if (req.method !== "GET") return json(res, 405, { error: "Method not allowed" });
+  if (String((req.query || {}).sitemap || "") === "1") {
+    try {
+      const xml = await loadPublicNoteSitemap();
+      res.setHeader("Content-Type", "application/xml; charset=utf-8");
+      res.setHeader("Cache-Control", "public, s-maxage=300, stale-while-revalidate=900");
+      res.setHeader("X-Content-Type-Options", "nosniff");
+      return res.status(200).send(xml);
+    } catch (error) {
+      console.error("public note sitemap lookup failed", {
+        status: Number.isInteger(error && error.status) ? error.status : undefined,
+        code: error && error.supabaseCode
+      });
+      res.status(503).setHeader("Content-Type", "application/xml; charset=utf-8");
+      res.setHeader("Cache-Control", "no-store");
+      res.setHeader("X-Robots-Tag", "noindex, nofollow");
+      return res.send("<?xml version=\"1.0\" encoding=\"UTF-8\"?><urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\"></urlset>");
+    }
+  }
+  const shareId = String((req.query || {}).share || "").trim();
+  if (shareId) {
+    try {
+      const result = await loadPublicShareNote(shareId);
+      if (!result) return sendShareNotFound(res);
+      res.setHeader("Content-Type", "text/html; charset=utf-8");
+      res.setHeader("Cache-Control", "public, s-maxage=60, stale-while-revalidate=300");
+      res.setHeader("X-Content-Type-Options", "nosniff");
+      res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+      res.setHeader("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
+      return res.status(200).send(shareHtml(result.note, result.price));
+    } catch (error) {
+      console.error("public note share lookup failed", {
+        status: Number.isInteger(error && error.status) ? error.status : undefined,
+        code: error && error.supabaseCode
+      });
+      res.status(503).setHeader("Content-Type", "text/html; charset=utf-8");
+      res.setHeader("X-Robots-Tag", "noindex, nofollow");
+      res.setHeader("Cache-Control", "no-store");
+      return res.send("<!doctype html><html lang=\"en\"><meta charset=\"utf-8\"><title>Temporarily unavailable | FreeCVResume</title><main><h1>Note temporarily unavailable</h1><p>Please try this share link again shortly.</p><a href=\"/\">Visit FreeCVResume</a></main></html>");
+    }
+  }
   res.setHeader("Cache-Control", "no-store");
   try {
     const token = getBearer(req);

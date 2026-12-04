@@ -1,6 +1,8 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "rewrites": [
+    { "source": "/note-sitemap.xml", "destination": "/api/payments/entitlement?sitemap=1" },
+    { "source": "/notes/:noteId", "destination": "/api/payments/entitlement?share=:noteId" },
     { "source": "/api/payments/create-free-upload", "destination": "/api/payments/create-upload?kind=free" },
     { "source": "/api/payments/create-private-upload", "destination": "/api/payments/create-upload?kind=paid" },
     { "source": "/api/payments/finish-free-upload", "destination": "/api/payments/finish-upload?kind=free" },
