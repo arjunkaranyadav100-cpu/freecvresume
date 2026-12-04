@@ -17,12 +17,36 @@ module.exports = async function handler(req, res) {
         return json(res, 403, { error: "Admin permission is required.", code: "ADMIN_REQUIRED" });
       }
     } catch (error) {
-      // Do not log credentials, tokens, request headers, or raw Supabase response bodies.
-      console.error("payment diagnostics failed", { stage: diagnosticsStage, name: error && error.name });
+      // Log only safe metadata; never log credentials, tokens, request headers, or raw response bodies.
+      const upstreamStatus = Number(error && error.status);
+      const upstreamCode = String(error && error.supabaseCode || "");
+      const safeUpstreamCode = /^[A-Z0-9_-]{1,64}$/.test(upstreamCode) ? upstreamCode : "";
+      let code = "DIAGNOSTICS_UNAVAILABLE";
+      if (diagnosticsStage === "admin_profile") {
+        if (upstreamStatus === 401 || safeUpstreamCode === "UNAUTHORIZED_INVALID_API_KEY") {
+          code = "SUPABASE_SERVICE_ROLE_INVALID";
+        } else if (upstreamStatus === 403) {
+          code = "SUPABASE_SERVICE_ROLE_FORBIDDEN";
+        } else if (upstreamStatus === 404) {
+          code = "SUPABASE_PROFILE_LOOKUP_FAILED";
+        } else if (upstreamStatus >= 500) {
+          code = "SUPABASE_UPSTREAM_ERROR";
+        } else {
+          code = "SUPABASE_ADMIN_LOOKUP_FAILED";
+        }
+      } else if (diagnosticsStage === "authentication") {
+        code = "SUPABASE_AUTH_LOOKUP_FAILED";
+      }
+      const safeStatus = Number.isInteger(upstreamStatus) ? upstreamStatus : null;
+      console.error("payment diagnostics failed", {
+        stage: diagnosticsStage, code, upstreamStatus: safeStatus, upstreamCode: safeUpstreamCode || undefined
+      });
       return json(res, 503, {
         error: "Diagnostics unavailable.",
-        code: "DIAGNOSTICS_UNAVAILABLE",
-        stage: diagnosticsStage
+        code,
+        stage: diagnosticsStage,
+        upstream_status: safeStatus,
+        upstream_code: safeUpstreamCode || undefined
       });
     }
     const environment = process.env.VERCEL_ENV || "unknown";

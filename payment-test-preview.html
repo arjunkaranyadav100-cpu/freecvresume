@@ -97,8 +97,10 @@ try{return JSON.stringify(value,function(k,v){if(/token|secret|password|authoriz
 return String(value||"Unknown error");
 }
 function fail(message){var detail=safeMessage(message);status("Stopped: "+detail);check(detail,false);startBtn.disabled=false;if(fixtureId)cleanupBtn.classList.remove("hidden");}
-async function parseResponse(response){var data={};try{data=await response.json();}catch(e){}if(!response.ok){var detail=data.error;if(detail&&typeof detail==="object")detail=detail.message||detail.details||detail.hint||JSON.stringify(detail);throw new Error(String(detail||("HTTP "+response.status)));}return data;}
+async function parseResponse(response){var data={};try{data=await response.json();}catch(e){}if(!response.ok){var detail=data.error;if(detail&&typeof detail==="object")detail=detail.message||detail.details||detail.hint||JSON.stringify(detail);var error=new Error(String(detail||("HTTP "+response.status)));error.status=response.status;error.code=data.code||"";error.stage=data.stage||"";error.upstreamStatus=data.upstream_status||null;error.upstreamCode=data.upstream_code||"";throw error;}return data;}
 function previewRedirectUrl(){return PREVIEW_AUTH_REDIRECT_URL;}
+function diagnosticsError(code,stage,status){var error=new Error("Preview diagnostics failed.");error.code=code;error.stage=stage;error.status=status;return error;}
+function diagnosticFailureText(error){var code=String(error&&error.code||"DIAGNOSTICS_UNAVAILABLE");if(!/^[A-Z0-9_]{1,64}$/.test(code))code="DIAGNOSTICS_UNAVAILABLE";var stage=String(error&&error.stage||"unknown");if(!/^[a-z_]{1,40}$/.test(stage))stage="unknown";var status=Number(error&&error.status);var upstreamStatus=Number(error&&error.upstreamStatus);var upstream=String(error&&error.upstreamCode||"");if(!/^[A-Z0-9_]{1,64}$/.test(upstream))upstream="";var statusText=Number.isInteger(upstreamStatus)&&upstreamStatus>0?" (Supabase HTTP "+upstreamStatus+")":"";if(Number.isInteger(status)&&status>0&&status!==200)statusText+=" (API HTTP "+status+")";return code+" at "+stage+(upstream?" ["+upstream+"]":"")+statusText;}
 function clearAuthCallbackTokens(){try{var url=new URL(window.location.href);url.hash="";["code","access_token","refresh_token","token","token_hash","type","error","error_description","error_code"].forEach(function(key){url.searchParams.delete(key);});window.history.replaceState({},document.title,url.pathname+url.search);}catch(e){}}
 function showAuthError(message,unverified){adminReady=false;adminToken="";testControls.classList.add("hidden");startBtn.disabled=true;webhookSelfTestBtn.disabled=true;adminReadyEl.classList.add("hidden");loginPanel.classList.remove("hidden");loginForm.classList.remove("hidden");authActions.classList.remove("hidden");recoveryForm.classList.add("hidden");status(message);checksEl.innerHTML="";if(unverified)resendBtn.focus();}
 function authMessage(error){var code=String(error&&error.code||"");var message=String(error&&error.message||code||error||"Unknown Supabase Auth error.");var unverified=/email not confirmed|email_not_confirmed|email is not verified/i.test(message+" "+code);return{message:"Supabase Auth: "+message+(unverified?" — verify this Preview account's email, then sign in again.":""),unverified:unverified};}
@@ -133,8 +135,9 @@ webhookSelfTestBtn.disabled=true;
 try{
 var response=await fetch(apiUrl("/api/payments/create-order?diagnostics=1"),{headers:{Authorization:"Bearer "+adminToken},cache:"no-store",credentials:"same-origin"});
 var diagnostic=await parseResponse(response);
-if(diagnostic.environment!=="preview"||!diagnostic.supabase||diagnostic.supabase.service_role_valid!==true||diagnostic.supabase.entitlements_table_access!==true)throw new Error("Preview Supabase service-role check did not pass.");
-if(!diagnostic.razorpay||diagnostic.razorpay.mode!=="test"||diagnostic.razorpay.mode_matches_environment!==true||diagnostic.razorpay.secret_configured!==true||diagnostic.razorpay.webhook_secret_configured!==true)throw new Error("Preview Razorpay Test Mode configuration check did not pass.");
+if(diagnostic.environment!=="preview")throw diagnosticsError("PREVIEW_ENVIRONMENT_MISMATCH","environment",200);
+if(!diagnostic.supabase||diagnostic.supabase.service_role_valid!==true||diagnostic.supabase.entitlements_table_access!==true)throw diagnosticsError("SUPABASE_SERVICE_ROLE_ACCESS_FAILED","service_role_access",200);
+if(!diagnostic.razorpay||diagnostic.razorpay.mode!=="test"||diagnostic.razorpay.mode_matches_environment!==true||diagnostic.razorpay.secret_configured!==true||diagnostic.razorpay.webhook_secret_configured!==true)throw diagnosticsError("RAZORPAY_PREVIEW_CONFIG_INCOMPLETE","razorpay_config",200);
 check("Preview Supabase service-role access verified",true);
 check("Razorpay Test Mode configuration verified",true);
 testControls.classList.remove("hidden");
@@ -143,8 +146,9 @@ webhookSelfTestBtn.disabled=false;
 status("Preview Admin is signed in. Runtime diagnostics passed; admin test controls are unlocked.");
 return true;
 }catch(error){
-check("Diagnostics unavailable: "+(error&&error.message||error),false);
-status("Preview Admin is signed in and admin role is confirmed, but diagnostics are unavailable: "+(error&&error.message||error)+". Payment and webhook test controls remain locked.");
+var detail=diagnosticFailureText(error);
+check("Diagnostics unavailable: "+detail,false);
+status("Preview Admin is signed in and admin role is confirmed, but diagnostics are unavailable: "+detail+". Payment and webhook test controls remain locked.");
 return false;
 }
 }

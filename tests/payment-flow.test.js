@@ -105,7 +105,7 @@ test("Preview test-status config route is unavailable outside Preview", async ()
   assert.equal(res.body.error, "Preview-only endpoint.");
 });
 
-test("payment diagnostics require an admin bearer token and return 401 when absent", async () => {
+test("payment diagnostics return 401 when no admin bearer token is supplied", async () => {
   const handler = require("../api/payments/create-order");
   const res = mockResponse();
 
@@ -141,7 +141,26 @@ test("payment diagnostics return 403 to a signed-in non-admin", async () => {
   assert.equal(res.body.code, "ADMIN_REQUIRED");
 });
 
-test("payment diagnostics return a safe 503 when Preview admin profile lookup fails", async () => {
+test("diagnostics classify an invalid Supabase service key without exposing it", async () => {
+  global.fetch = async (url) => {
+    if (String(url).endsWith("/auth/v1/user")) return response(200, { id: "admin-123" });
+    if (String(url).includes("/rest/v1/profiles?")) return response(401, { code: "UNAUTHORIZED_INVALID_API_KEY" });
+    throw new Error("Unexpected request: " + url);
+  };
+  const handler = require("../api/payments/create-order");
+  const res = mockResponse();
+
+  await handler(req("GET", { headers: { authorization: "Bearer valid-admin-token" }, query: { diagnostics: "1" } }), res);
+
+  assert.equal(res.statusCode, 503);
+  assert.equal(res.body.code, "SUPABASE_SERVICE_ROLE_INVALID");
+  assert.equal(res.body.stage, "admin_profile");
+  assert.equal(res.body.upstream_status, 401);
+  assert.equal(res.body.upstream_code, "UNAUTHORIZED_INVALID_API_KEY");
+  assert.doesNotMatch(JSON.stringify(res.body), /service-role-test-key|valid-admin-token/);
+});
+
+test("diagnostics classify Supabase upstream failures safely", async () => {
   global.fetch = async (url) => {
     if (String(url).endsWith("/auth/v1/user")) return response(200, { id: "admin-123" });
     if (String(url).includes("/rest/v1/profiles?")) return response(500, { message: "database failure" });
@@ -153,9 +172,33 @@ test("payment diagnostics return a safe 503 when Preview admin profile lookup fa
   await handler(req("GET", { headers: { authorization: "Bearer valid-admin-token" }, query: { diagnostics: "1" } }), res);
 
   assert.equal(res.statusCode, 503);
-  assert.equal(res.body.code, "DIAGNOSTICS_UNAVAILABLE");
+  assert.equal(res.body.code, "SUPABASE_UPSTREAM_ERROR");
   assert.equal(res.body.stage, "admin_profile");
-  assert.doesNotMatch(JSON.stringify(res.body), /service-role-test-key|database failure/);
+  assert.equal(res.body.upstream_status, 500);
+  assert.doesNotMatch(JSON.stringify(res.body), /service-role-test-key|database failure|valid-admin-token/);
+});
+
+test("Supabase service-key headers support legacy JWT and new secret key formats", () => {
+  const { supabaseServiceHeaders } = require("../api/_lib/razorpay");
+  process.env.SUPABASE_SERVICE_ROLE_KEY = "eyJ.legacy-preview-test";
+  const legacy = supabaseServiceHeaders();
+  assert.equal(legacy.apikey, "eyJ.legacy-preview-test");
+  assert.equal(legacy.Authorization, "Bearer eyJ.legacy-preview-test");
+
+  process.env.SUPABASE_SERVICE_ROLE_KEY = "sb_secret_preview-test";
+  const current = supabaseServiceHeaders();
+  assert.equal(current.apikey, "sb_secret_preview-test");
+  assert.equal(Object.hasOwn(current, "Authorization"), false);
+});
+
+test("supabaseAdmin preserves status and safe API code on upstream errors", async () => {
+  global.fetch = async () => response(401, { code: "UNAUTHORIZED_INVALID_API_KEY" });
+  const { supabaseAdmin } = require("../api/_lib/razorpay");
+
+  await assert.rejects(
+    supabaseAdmin("profiles?select=role"),
+    error => error.status === 401 && error.supabaseCode === "UNAUTHORIZED_INVALID_API_KEY"
+  );
 });
 
 test("payment diagnostics expose booleans only after authenticated Admin verification", async () => {
@@ -205,6 +248,9 @@ test("Preview payment controls require verified Admin login and support account 
   assert.match(html, /emailRedirectTo:previewRedirectUrl\(\)/);
   assert.match(html, /resetPasswordForEmail\(email,\{redirectTo:previewRedirectUrl\(\)\}\)/);
   assert.match(html, /async function checkPreviewDiagnostics\(\)/);
+  assert.match(html, /diagnosticFailureText\(error\)/);
+  assert.match(html, /error\.upstreamCode=data\.upstream_code/);
+  assert.match(html, /SUPABASE_SERVICE_ROLE_ACCESS_FAILED/);
   assert.match(html, /Payment and webhook test controls remain locked/);
   assert.doesNotMatch(html, /localhost:3000/);
   assert.match(html, /test-webhook\.freecvresume\.co\.in\/payment-test-preview\.html/);

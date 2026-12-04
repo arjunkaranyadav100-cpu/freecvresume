@@ -45,7 +45,16 @@ async function supabaseAdmin(path, options = {}) {
   const body = await response.text();
   let data = null;
   try { data = body ? JSON.parse(body) : null; } catch (_) { data = body; }
-  if (!response.ok) throw new Error("Supabase request failed (" + response.status + "): " + JSON.stringify(data));
+  if (!response.ok) {
+    const error = new Error("Supabase request failed (" + response.status + "): " + JSON.stringify(data));
+    error.status = response.status;
+    if (data && typeof data === "object" &&
+        typeof data.code === "string" &&
+        /^[A-Z0-9_-]{1,64}$/.test(data.code)) {
+      error.supabaseCode = data.code;
+    }
+    throw error;
+  }
   return data;
 }
 async function verifyPrivatePdfSignature(path) {
