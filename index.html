@@ -1301,7 +1301,10 @@ Ignore the top and bottom 7% of each page during OCR (may omit content near page
 <h2 id="readerTitle" class="text-base sm:text-xl font-black text-slate-900">Note Title</h2>
 <p id="readerMeta" class="text-[11px] text-slate-500 font-semibold mt-0.5">By Educator • Views: 0</p>
 </div>
+<div class="flex items-center gap-2 shrink-0">
+<button type="button" id="readerShareBtn" onclick="shareActiveReaderNote(this)" class="bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs font-extrabold px-3 py-1.5 rounded-full flex items-center gap-1.5 cursor-pointer transition" title="Share this PDF"><i class="fa-solid fa-share-nodes"></i> <span>Share</span></button>
 <button type="button" onclick="closeOnPageReader()" class="bg-slate-100 hover:bg-red-100 hover:text-red-600 text-slate-600 font-bold w-8 h-8 rounded-full flex items-center justify-center shrink-0 cursor-pointer">✕</button>
+</div>
 </div>
 
 <!-- Google AdSense Monetization Slot + Creator Revenue Share Status -->
@@ -1337,10 +1340,7 @@ Ignore the top and bottom 7% of each page during OCR (may omit content near page
 <!-- Scrollable Reader Body -->
 <div class="flex-1 overflow-y-auto space-y-4 pr-1" id="readerScrollBody">
 
-<div id="readerAdPlacement" class="rounded-xl border border-dashed border-slate-300 bg-slate-50 px-4 py-5 text-center" aria-label="Advertisement placement">
-  <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Advertisement</p>
-  <p class="text-xs text-slate-500 mt-1">Ad placement reserved — live ads appear only after approved AdSense ad-unit setup.</p>
-</div>
+
 
 <!-- Original PDF pages are displayed without removing ownership or copyright marks. -->
 <div id="readerCanvasContainer" class="space-y-4 hidden"></div>
@@ -2979,7 +2979,7 @@ listHtml += '<div class="bg-slate-50 hover:bg-indigo-50/40 border border-slate-2
 '</div>' +
 '</div>' +
 '<div class="flex items-center gap-2 shrink-0">' +
-'<button type="button" data-open-note="' + item.id + '" onclick="openCustomNoteReader(this.getAttribute("data-open-note"))" class="bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-extrabold px-3 py-2 rounded-xl shadow-xs cursor-pointer flex items-center gap-1">' +
+'<button type="button" data-open-note="' + escapeHtml(item.id) + '" class="bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-extrabold px-3 py-2 rounded-xl shadow-xs cursor-pointer flex items-center gap-1">' +
 '<i class="fa-solid fa-book-open"></i> Open PDF' +
 '</button>' +
 (item.moderation_status === "approved" && item.storage_path
@@ -2990,7 +2990,7 @@ listHtml += '<div class="bg-slate-50 hover:bg-indigo-50/40 border border-slate-2
 '<button type="button" data-edit-note="' + item.id + '" onclick="editCreatorNote(this.getAttribute("data-edit-note"))" class="bg-amber-100 hover:bg-amber-200 text-amber-900 text-[11px] font-extrabold px-3 py-2 rounded-xl shadow-xs cursor-pointer flex items-center gap-1">' +
 '<i class="fa-solid fa-pen"></i> Edit' +
 '</button>' +
-'<button type="button" data-del-note="' + item.id + '" onclick="deleteCreatorNote(this.getAttribute("data-del-note"))" class="bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-extrabold px-3 py-2 rounded-xl shadow-xs cursor-pointer flex items-center gap-1">' +
+'<button type="button" data-del-note="' + escapeHtml(item.id) + '" class="bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-extrabold px-3 py-2 rounded-xl shadow-xs cursor-pointer flex items-center gap-1">' +
 '<i class="fa-solid fa-trash-can"></i> Delete PDF' +
 '</button>' +
 '</div>' +
@@ -4519,7 +4519,7 @@ priceBadgeHTML +
 '<div class="flex flex-wrap justify-between items-center text-xs text-slate-500 font-semibold mb-4 gap-2">' +
 '<span>✍️ ' + escapeHtml(item.creator) + '</span>' +
 '<span class="text-amber-600 font-extrabold">⭐ ' + ratingVal + ' (' + (isPaid ? salesCount + ' Sold' : (item.views || 1) + ' Reads') + ')</span>' +
-'<span id="views-' + item.id + '">👁️ ' + (item.views || 1) + ' Views</span>' +
+'<span id="views-' + escapeHtml(item.id) + '">👁️ ' + (item.views || 1) + ' Views</span>' +
 '</div>' +
 '<div class="flex items-center gap-2">' +
 '<button type="button" class="custom-report-btn border border-rose-200 bg-rose-50 text-rose-700 text-xs font-bold px-3 py-3 rounded-xl" title="Report copyright or content issue">⚑ Report</button>' +
@@ -4550,10 +4550,12 @@ container.insertBefore(card, container.firstChild);
 }
 
 function escapeHtml(str) {
-return String(str || "")
-.replace(/&/g, "&")
-.replace(/</g, "<")
-.replace(/>/g, ">");
+return String(str == null ? "" : str)
+.replace(/&/g, "&amp;")
+.replace(/</g, "&lt;")
+.replace(/>/g, "&gt;")
+.replace(/"/g, "&quot;")
+.replace(/'/g, "&#39;");
 }
 
 function updateDynamicSEOForNotes() {
@@ -6066,6 +6068,7 @@ syncNotesFromSupabase().then(function() { return openSharedNoteFromUrl(); });
     </div>
     <div class="border-t border-slate-100 mt-5 pt-4 flex flex-col sm:flex-row gap-2">
       <button id="noteDetailPrimaryAction" type="button" class="flex-1 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold text-sm px-4 py-3">Read online</button>
+      <button id="noteDetailShareBtn" type="button" class="rounded-xl border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 font-extrabold text-sm px-4 py-3 flex items-center justify-center gap-1.5 cursor-pointer"><i class="fa-solid fa-share-nodes"></i> <span>Share</span></button>
       <button type="button" onclick="closeNoteDetailModal()" class="rounded-xl bg-slate-100 text-slate-700 font-bold text-sm px-4 py-3">Back to marketplace</button>
     </div>
     <p id="noteDetailNotice" class="text-[11px] text-slate-500 mt-3">Creator-provided material. Please respect copyright and usage terms.</p>
@@ -6118,6 +6121,14 @@ syncNotesFromSupabase().then(function() { return openSharedNoteFromUrl(); });
     };
     modal.style.display="flex";
     document.body.style.overflow="hidden";
+    var shareBtn=document.getElementById("noteDetailShareBtn");
+    if(shareBtn){
+      shareBtn.onclick=function(){
+        if(typeof window.shareStudyNote==="function"){
+          window.shareStudyNote({id:noteId,title:title,creator:creator},shareBtn);
+        }
+      };
+    }
     var dialog=modal.querySelector(".note-detail-dialog");
     if(dialog) dialog.focus();
   };
@@ -6133,6 +6144,17 @@ syncNotesFromSupabase().then(function() { return openSharedNoteFromUrl(); });
       btn.textContent="View note details";
       btn.addEventListener("click",function(){window.openNoteDetailModal(card);});
       actions.parentNode.insertBefore(btn,actions);
+      var shareCardBtn=document.createElement("button");
+      shareCardBtn.type="button";
+      shareCardBtn.className="note-share-btn mt-2 border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-extrabold px-3 py-3 rounded-xl inline-flex items-center justify-center gap-1.5 cursor-pointer";
+      shareCardBtn.innerHTML='<i class="fa-solid fa-share-nodes"></i> <span>Share</span>';
+      shareCardBtn.addEventListener("click",function(){
+        var nid=card.getAttribute("data-note-id")||"";
+        var ntitle=(card.querySelector("h3")&&card.querySelector("h3").textContent)||"Study Note";
+        var ncreator=card.getAttribute("data-creator")||"FreeCV Study Hub";
+        if(typeof window.shareStudyNote==="function") window.shareStudyNote({id:nid,title:ntitle,creator:ncreator},shareCardBtn);
+      });
+      actions.parentNode.insertBefore(shareCardBtn,actions);
     });
   }
   document.addEventListener("DOMContentLoaded",function(){
