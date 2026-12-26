@@ -3340,6 +3340,9 @@ creatorEmail: (existingLocal && existingLocal.creatorEmail) ? existingLocal.crea
 upi: row.upi,
 content: row.content,
 url: row.url || (existingLocal ? existingLocal.url : ""),
+moderation_status: row.moderation_status || (existingLocal ? existingLocal.moderation_status : ""),
+creator_id: row.creator_id || (existingLocal ? existingLocal.creator_id : ""),
+storage_path: row.storage_path || (existingLocal ? existingLocal.storage_path : ""),
 views: Math.max(row.views || 1, existingLocal ? (existingLocal.views || 1) : 1),
 sales: Math.max(row.sales || 0, existingLocal ? (existingLocal.sales || 0) : 0),
 rating: row.rating || 4.9,
@@ -4477,5 +4480,142 @@ filterMainStudyNotes();
 syncNotesFromSupabase();
 });
 </script>
+
+<script>
+/* FCV_SAFE_SHARE_PATCH_V1: isolated PDF sharing and share-link opening */
+(function () {
+  "use strict";
+  function safeText(value) { return String(value || "").trim(); }
+  function shareUrlFor(note) {
+    var id = safeText(note && note.id);
+    if (!id) return "";
+    var url = new URL("/", window.location.origin);
+    if (id.indexOf("custom-note-") === 0) url.searchParams.set("shared_note_id", id);
+    else url.searchParams.set("builtin_note_id", id);
+    return url.toString();
+  }
+  window.shareStudyNote = async function (note, button) {
+    note = note || {};
+    var id = safeText(note.id);
+    if (!id) { window.alert("This note cannot be shared because its ID is missing."); return; }
+    if (id.indexOf("custom-note-") === 0) {
+      var stored = (typeof getCustomNotesList === "function" ? getCustomNotesList() : []).find(function (item) { return item && String(item.id) === id; });
+      if (!stored || stored.moderation_status !== "approved" || !stored.storage_path) {
+        window.alert("This PDF can be shared after it is approved and securely published.");
+        return;
+      }
+      note = stored;
+    }
+    var url = shareUrlFor(note);
+    var title = safeText(note.title) || "Study note";
+    var data = { title: title, text: title + " — FreeCVResume Study Notes", url: url };
+    if (button) { button.disabled = true; button.setAttribute("aria-busy", "true"); }
+    try {
+      if (navigator.share) { await navigator.share(data); return; }
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(url);
+        window.alert("Share link copied. Paste it into WhatsApp or another app.");
+        return;
+      }
+      window.prompt("Copy this study-note link:", url);
+    } catch (error) {
+      if (error && error.name === "AbortError") return;
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(url);
+          window.alert("Share link copied. Paste it into WhatsApp or another app.");
+          return;
+        }
+      } catch (copyError) {}
+      window.prompt("Copy this study-note link:", url);
+    } finally {
+      if (button) { button.disabled = false; button.removeAttribute("aria-busy"); }
+    }
+  };
+  window.shareActiveReaderNote = function (button) {
+    if (!window.activeReaderNote) { window.alert("Open a study note first."); return; }
+    return window.shareStudyNote(window.activeReaderNote, button);
+  };
+  async function openSharedNoteFromUrl() {
+    var params = new URLSearchParams(window.location.search);
+    var customId = params.get("shared_note_id") || "";
+    var builtinId = params.get("builtin_note_id") || "";
+    if (builtinId && window.builtinNotesData && window.builtinNotesData[builtinId]) {
+      switchTab("notes");
+      openBuiltinNoteReader(builtinId);
+      return;
+    }
+    if (!/^custom-note-[A-Za-z0-9-]{8,100}$/.test(customId)) return;
+    switchTab("notes");
+    if (!window.sbClient) { window.alert("Study notes are temporarily unavailable. Please try again shortly."); return; }
+    try {
+      var result = await window.sbClient.from("study_notes")
+        .select("id,title,creator,content,category,subject,language,badge,price,moderation_status,creator_id,storage_path,views,sales,rating")
+        .eq("id", customId).eq("moderation_status", "approved").maybeSingle();
+      if (result.error) throw result.error;
+      var row = result.data;
+      if (!row || !row.storage_path || row.moderation_status !== "approved") throw new Error("Note unavailable");
+      var note = {
+        id: row.id, title: row.title, creator: row.creator, content: row.content, category: row.category,
+        subject: row.subject, language: row.language || "english", badge: row.badge, price: Number(row.price || 0),
+        moderation_status: row.moderation_status, creator_id: row.creator_id, storage_path: row.storage_path,
+        url: "private-storage:" + row.storage_path, views: row.views || 1, sales: row.sales || 0,
+        rating: row.rating || 4.9, purchased: false
+      };
+      var list = getCustomNotesList().filter(function (item) { return item && String(item.id) !== customId; });
+      list.unshift(note);
+      saveCustomNotesList(list);
+      openCustomNoteReader(customId);
+      try { window.history.replaceState({}, "", "/"); } catch (e) {}
+    } catch (error) {
+      window.alert("This approved study note is currently unavailable.");
+    }
+  }
+  function enhanceShareButtons() {
+    var cards = document.querySelectorAll("#studyNotesContainer .main-note-card");
+    cards.forEach(function (card) {
+      if (card.querySelector(".fcv-share-note-btn")) return;
+      var id = card.getAttribute("data-note-id") || "";
+      if (!id) return;
+      var actionArea = card.querySelector(".custom-open-btn") ? card.querySelector(".custom-open-btn").parentNode : card.lastElementChild;
+      if (!actionArea) return;
+      var button = document.createElement("button");
+      button.type = "button";
+      button.className = "fcv-share-note-btn w-full mt-2 border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 text-xs font-extrabold py-3 rounded-xl inline-flex items-center justify-center gap-2";
+      button.innerHTML = '<i class="fa-solid fa-share-nodes" aria-hidden="true"></i><span>Share note</span>';
+      button.addEventListener("click", function () {
+        var titleEl = card.querySelector("h3");
+        var creator = card.getAttribute("data-creator") || "";
+        window.shareStudyNote({ id: id, title: titleEl ? titleEl.textContent : "Study note", creator: creator }, button);
+      });
+      actionArea.appendChild(button);
+    });
+    var reader = document.getElementById("onPageReaderModal");
+    if (reader && !reader.querySelector("#readerShareBtn")) {
+      var closeBtn = reader.querySelector('button[onclick*="closeOnPageReader"]');
+      if (closeBtn && closeBtn.parentNode) {
+        var share = document.createElement("button");
+        share.type = "button";
+        share.id = "readerShareBtn";
+        share.className = "bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs font-extrabold px-3 py-1.5 rounded-full";
+        share.innerHTML = '<i class="fa-solid fa-share-nodes" aria-hidden="true"></i> Share';
+        share.addEventListener("click", function () { window.shareActiveReaderNote(share); });
+        closeBtn.parentNode.insertBefore(share, closeBtn);
+      }
+    }
+  }
+  document.addEventListener("DOMContentLoaded", function () {
+    enhanceShareButtons();
+    var container = document.getElementById("studyNotesContainer");
+    if (container && window.MutationObserver) new MutationObserver(enhanceShareButtons).observe(container, { childList: true, subtree: true });
+    if (typeof syncNotesFromSupabase === "function") {
+      Promise.resolve(syncNotesFromSupabase()).then(openSharedNoteFromUrl).catch(function () {});
+    } else {
+      openSharedNoteFromUrl();
+    }
+  });
+})();
+</script>
+
 </body>
 </html>
