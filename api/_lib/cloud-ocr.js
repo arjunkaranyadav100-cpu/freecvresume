@@ -1,3 +1,4 @@
+const {getVisionClient,visionHeaders} = require("./vision-auth");
 const { json, getBearer, supabaseUser, supabaseAdmin } = require("./razorpay");
 const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
 const MAX_BASE64_LENGTH = 4 * Math.ceil(MAX_IMAGE_BYTES / 3);
@@ -16,26 +17,30 @@ function createCloudOcrHandler(deps = {}) {
   }));
   const request = deps.request || fetch;
   const getKey = deps.getKey || (() => (process.env.GOOGLE_VISION_API_KEY || "").trim());
+  const getClient = deps.getClient || getVisionClient;
   return async function handler(req,res) {
     res.setHeader("Cache-Control","no-store");
-    if (req.method === "GET") return json(res,200,{available:!!getKey(), monthly_account_limit:30});
+    let client;
+    try { client = getClient(); } catch (_) { return json(res,503,{available:false,error:"OCR configuration unavailable."}); }
+    if (req.method === "GET") return json(res,200,{available:!!client || !!getKey(), monthly_account_limit:30});
     if (req.method !== "POST") return json(res,405,{error:"Method not allowed."});
     try {
       const key = getKey();
-      if (!key) return json(res,503,{error:"Advanced OCR is not configured yet. Use local OCR.",code:"OCR_NOT_CONFIGURED"});
+      if (!client && !key) return json(res,503,{error:"Advanced OCR is not configured yet. Use local OCR.",code:"OCR_NOT_CONFIGURED"});
       const token = getBearer(req);
       if (!token) return json(res,401,{error:"Sign in before using advanced OCR."});
       const user = await authenticate(token);
       if (!user || !user.id || user.is_anonymous || !(user.email_confirmed_at || user.confirmed_at)) return json(res,401,{error:"Sign in with a verified email to use advanced OCR."});
       const body = req.body || {};
       if (body.consent !== true || !validJpeg(body.image) || !["auto","hindi","english"].includes(body.language)) return json(res,400,{error:"One valid JPEG page, language and consent are required."});
+      const headers = client ? await visionHeaders(client) : {"x-goog-api-key":key};
       // Reserve before any paid provider request. Fail closed, including on retries.
       if (await reserve(user.id) !== true) return json(res,429,{error:"Advanced OCR monthly limit reached. Use local OCR.",code:"OCR_LIMIT"});
       const visionRequest = {image:{content:body.image},features:[{type:"DOCUMENT_TEXT_DETECTION"}]};
       if(body.language !== "auto") visionRequest.imageContext={languageHints:body.language==="hindi"?["hi","en"]:["en"]};
       const response = await request("https://vision.googleapis.com/v1/images:annotate",{
         method:"POST",
-        headers:{"Content-Type":"application/json","x-goog-api-key":key},
+        headers:{"Content-Type":"application/json",...headers},
         body:JSON.stringify({requests:[visionRequest]}),
         signal:AbortSignal.timeout(25000)
       });

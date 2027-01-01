@@ -64,3 +64,20 @@ test('frontend advanced OCR is consent-gated, preserves local fallback and draft
  assert.match(html,/draft.value=result.text\?/);
  assert.match(html,/id="ocrAppendDraft"/);
 });
+test('service account uses bearer credentials only after caller validation',async()=>{
+ let issued=0;
+ const h=harness({getKey:()=>'',getClient:()=>({getAccessToken:async()=>{issued++;return {token:'mock-vision-token'}}})});
+ assert.equal((await h.call({method:'GET'})).body.available,true);
+ assert.equal((await h.call({headers:{}})).code,401);
+ assert.equal(issued,0);
+ assert.equal((await h.call()).code,200);
+ assert.equal(h.calls.options.headers.Authorization,'Bearer mock-vision-token');
+ assert.equal(h.calls.options.headers['x-goog-api-key'],undefined);
+ assert.equal(issued,1);
+});
+test('service account token failure stops before quota and hides internal details',async()=>{
+ const h=harness({getClient:()=>({getAccessToken:async()=>{throw Error('internal details')}})});
+ const response=await h.call();
+ assert.equal(response.code,503);assert.equal(h.calls.reserve+h.calls.request,0);
+ assert.doesNotMatch(JSON.stringify(response.body),/internal details/);
+});
