@@ -907,19 +907,19 @@ Complete Static GK Master Notes for SSC CGL, CHSL, MTS & Railway Exams
 <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 space-y-4">
 <div class="flex flex-col md:flex-row justify-between md:items-center gap-3 border-b pb-3">
 <div>
-<span class="bg-indigo-100 text-indigo-700 text-[10px] font-extrabold px-2.5 py-0.5 rounded-full uppercase">AI Dynamic Exam Passages</span>
+<span class="bg-indigo-100 text-indigo-700 text-[10px] font-extrabold px-2.5 py-0.5 rounded-full uppercase">Dynamic Exam Passages</span>
 <h2 class="text-lg font-extrabold text-slate-900 mt-0.5">SSC CGL / CHSL / NTPC Live Typing Speed Test</h2>
 </div>
 <div class="flex flex-wrap items-center gap-2">
 <select id="ty-topic" onchange="aiChangeTypingText(null)" class="text-xs font-bold border border-slate-300 rounded-xl px-3 py-2 bg-slate-50 text-slate-800">
-<option value="ssc">SSC / Govt Exam Official Passage</option>
+<option value="ssc">SSC / Govt Exam Practice Passage</option>
 <option value="economy">Banking, Economy & Digital India</option>
 <option value="tech">AI, Computers & Modern Technology</option>
 <option value="corporate">Corporate Office & Administration</option>
-<option value="ai_mix">AI Smart Random Generator (Infinite)</option>
+<option value="ai_mix">Mixed topics (Unlimited practice)</option>
 </select>
 <button type="button" onclick="aiChangeTypingText(this)" class="bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-extrabold px-3.5 py-2 rounded-xl shadow-xs transition cursor-pointer">
-<i class="fa-solid fa-wand-magic-sparkles mr-1"></i> AI Change Words
+<i class="fa-solid fa-wand-magic-sparkles mr-1"></i> Change Passage
 </button>
 <button type="button" onclick="resetTypingTest()" class="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold px-4 py-2 rounded-xl transition cursor-pointer">
 <i class="fa-solid fa-rotate-right mr-1"></i> Restart
@@ -929,7 +929,7 @@ Complete Static GK Master Notes for SSC CGL, CHSL, MTS & Railway Exams
 
 <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
 <div><label for="ty-language" class="block text-[11px] font-bold text-slate-600 mb-1">Typing Language</label><select id="ty-language" onchange="changeTypingLanguage()" class="w-full text-xs font-bold border rounded-xl px-3 py-2 bg-slate-50"><option value="en">English</option><option value="hi">हिंदी Unicode (Mangal)</option></select></div>
-<div><label for="ty-duration" class="block text-[11px] font-bold text-slate-600 mb-1">Test Duration</label><select id="ty-duration" onchange="resetTypingTest()" class="w-full text-xs font-bold border rounded-xl px-3 py-2 bg-slate-50"><option value="1">1 Minute</option><option value="3">3 Minutes</option><option value="5">5 Minutes</option><option value="10">10 Minutes</option></select></div>
+<div><label for="ty-duration" class="block text-[11px] font-bold text-slate-600 mb-1">Test Duration</label><select id="ty-duration" onchange="aiChangeTypingText(null)" class="w-full text-xs font-bold border rounded-xl px-3 py-2 bg-slate-50"><option value="1">1 Minute</option><option value="3">3 Minutes</option><option value="5">5 Minutes</option><option value="10">10 Minutes</option></select></div>
 <div><label class="block text-[11px] font-bold text-slate-600 mb-1">Practice Mode</label><div class="w-full text-xs font-bold border rounded-xl px-3 py-2 bg-indigo-50 text-indigo-700">Live accuracy + Net WPM</div></div>
 </div>
 <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
@@ -945,6 +945,7 @@ Complete Static GK Master Notes for SSC CGL, CHSL, MTS & Railway Exams
 
 <textarea id="ty-input" oninput="runTyping()" oncompositionstart="typingComposition=true" oncompositionend="typingComposition=false;runTyping()" placeholder="Yahan type karna shuru karein..." spellcheck="false" autocapitalize="off" class="w-full h-36 border-2 border-indigo-200 focus:border-indigo-600 focus:outline-none rounded-xl p-3 text-sm leading-relaxed"></textarea>
 <div id="ty-result" class="hidden rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-900"></div><div class="rounded-xl border border-slate-200 bg-white p-3"><div class="flex justify-between items-center"><strong class="text-xs">Recent Results (this device)</strong><button type="button" onclick="clearTypingHistory()" class="text-[10px] text-rose-600 font-bold">Clear history</button></div><div id="ty-history" class="text-[11px] text-slate-500 mt-2">No completed tests yet.</div></div>
+<p class="text-[11px] text-slate-500">Passages are assembled offline from original practice sentences, with new combinations each time. Restart repeats the same passage. These are practice passages, not official exam papers.</p>
 <p class="text-[11px] text-slate-500">हिंदी अभ्यास Unicode में है और मोबाइल हिंदी कीबोर्ड से टाइप किया जा सकता है। Mangal एक Unicode फ़ॉन्ट है; Kruti Dev अलग legacy encoding है, इसलिए उसे सही तरह चलाने के लिए अलग desktop/font support चाहिए—उसे गलत तरीके से चालू नहीं दिखाया गया है।</p>
 </div>
 </section>
@@ -4379,33 +4380,379 @@ link.click();
 // =========================================================================
 // TAB 4: AI DYNAMIC EXAM TYPING SPEED TEST
 // =========================================================================
-var typingPassages = {
-ssc: [
-"Success in competitive examinations depends on regular practice, careful planning, and the ability to work accurately under time pressure. Candidates preparing for government recruitment tests should build a balanced routine that includes reading comprehension, quantitative aptitude, reasoning, general awareness, and computer skills. A typing skill test is not only about pressing keys quickly; it also measures concentration, correct spelling, punctuation, spacing, and the ability to maintain a steady rhythm. Before beginning a timed exercise, read the instructions carefully and adjust your sitting position, keyboard, and screen brightness. During the test, keep your eyes on the source passage and avoid unnecessary corrections. A consistent pace with fewer mistakes is usually more useful than typing very fast for a few seconds and then losing control. After every practice session, review the result, identify repeated errors, and select a short exercise to improve the weakest area. Small improvements made every day can produce meaningful progress over several weeks. Candidates should also practise with passages on science, history, public administration, the Indian Constitution, and current social issues so that unfamiliar vocabulary does not interrupt their flow.",
-"The Staff Selection Commission and other recruitment bodies conduct examinations for clerical, assistant, and officer-level positions in different departments. The selection process may include written papers, document verification, computer proficiency tests, and skill tests according to the post. A candidate should understand the official notification, eligibility conditions, examination pattern, and marking scheme before starting preparation. A practical timetable gives enough time to revise important topics, solve previous year questions, and attempt mock tests. While practising typing, accuracy should remain the first priority. Check whether errors occur because of spelling, repeated letters, missed spaces, punctuation, or an incorrect keyboard position. Maintain a simple record of speed and accuracy after each session, but compare results only when the passage length and test duration are similar. Good preparation combines subject knowledge, disciplined revision, and calm performance on the examination day."
-],
-economy: [
-"India's economy includes agriculture, manufacturing, services, trade, transport, communication, and a growing digital sector. Economic development is measured through several indicators, including gross domestic product, inflation, employment, investment, productivity, and the standard of living. The Reserve Bank of India manages monetary policy and uses tools such as the policy repo rate and liquidity operations to influence financial conditions. Fiscal policy is handled by the government through taxation, public expenditure, borrowing, and welfare programmes. A strong financial system helps households save money, businesses obtain credit, and public institutions deliver services. Digital payment systems have made many transactions faster, while financial literacy remains important for safe use of banking services. People should protect passwords, verify payment requests, and avoid sharing one-time passwords with unknown callers. Sustainable growth also requires investment in roads, electricity, education, healthcare, clean energy, and skill development. These areas support productivity and create opportunities for workers and entrepreneurs across cities and rural regions.",
-"Financial inclusion means ensuring that individuals and businesses can access useful and affordable financial services. Bank accounts, insurance, pensions, credit facilities, and digital payment options can help families manage risks and plan for the future. However, access alone is not enough. Customers need clear information about interest rates, service charges, repayment schedules, and grievance procedures. Small businesses often depend on timely working capital to purchase raw materials, pay employees, and deliver products. Stable infrastructure and transparent rules make it easier for enterprises to invest and expand. Inflation affects the purchasing power of money because the same amount may buy fewer goods and services when prices rise. Policymakers study price movements, production data, employment trends, and global developments before making decisions. Citizens can contribute to responsible economic activity by maintaining records, paying dues on time, learning basic financial concepts, and using secure digital services."
-],
-tech: [
-"Technology is changing the way people learn, communicate, work, and access public services. Modern software systems combine databases, cloud infrastructure, user interfaces, and security controls to deliver reliable digital experiences. Artificial intelligence can help organize information, translate languages, recognize patterns, and support repetitive tasks, but its output should be reviewed before important decisions are made. Data privacy is essential because online services may process personal details, photographs, financial information, and location data. Users should install updates from trusted sources, create strong passwords, enable multi-factor authentication, and avoid suspicious attachments. Developers also need to test applications on different screen sizes, browsers, and network conditions. A website that works on a desktop computer may still have layout or performance problems on a mobile phone. Good design uses readable text, clear navigation, accessible controls, and helpful error messages. Regular backups and careful access management reduce the impact of accidental deletion or unauthorized changes.",
-"Cloud computing allows organizations to use computing resources over the internet instead of maintaining every server locally. It can provide storage, databases, application hosting, monitoring, and automated deployment tools. A development team should separate testing environments from production systems so that new features can be checked before customers use them. Version control helps track code changes and makes it possible to review or reverse a faulty update. Automated tests can detect syntax errors, broken links, and unexpected behaviour, while manual testing is still important for real user journeys. Security should be considered throughout the development process rather than added only at the end. Teams should never place private credentials in public source code, and database permissions should follow the principle of least privilege. Clear documentation helps future developers understand how a system works and how to maintain it safely."
-],
-corporate: [
-"Effective workplace communication helps teams coordinate tasks, solve problems, and deliver reliable service to customers. In a warehouse or retail operation, employees may handle receiving, inventory checks, barcode scanning, billing, packing, dispatch, returns, and daily reporting. Each activity should follow the organization's standard operating procedures and safety requirements. Accurate records make it easier to identify stock differences, investigate delayed orders, and plan replenishment. Supervisors should explain responsibilities clearly, monitor workload, and support employees when a process is not working as expected. Good shift handovers include pending tasks, equipment issues, customer concerns, and important updates. When a mistake occurs, the team should record the facts, correct the immediate issue, and identify a practical way to prevent it from happening again. Respectful communication and consistent training improve both service quality and employee confidence.",
-"Time management is an important skill in busy offices and operations centres. A useful daily plan identifies urgent tasks, deadlines, dependencies, and the people responsible for each activity. Employees should maintain accurate attendance, inventory, billing, and performance records according to company policy. Reports are more useful when figures are checked, dates are clear, and unusual results are explained. Spreadsheet tools can help organize information, calculate totals, compare targets, and identify trends, but formulas should be verified before a report is shared. Managers should avoid making unsupported claims about performance and should use evidence from actual records. A healthy workplace also depends on safe equipment, reasonable breaks, clear escalation channels, and fair treatment. Teams that review their processes regularly can reduce avoidable delays and improve customer satisfaction without sacrificing accuracy."
-],
-hindi: [
-"भारत में शिक्षा, रोजगार और तकनीक के क्षेत्र में लगातार बदलाव हो रहे हैं। विद्यार्थियों और प्रतियोगी परीक्षाओं की तैयारी करने वाले उम्मीदवारों के लिए नियमित अभ्यास, समय प्रबंधन और सही जानकारी बहुत आवश्यक है। किसी भी परीक्षा की तैयारी शुरू करने से पहले उसके पाठ्यक्रम, परीक्षा पद्धति, पात्रता और आधिकारिक निर्देशों को ध्यान से पढ़ना चाहिए। पढ़ाई के लिए ऐसा समय निर्धारित करें जिसमें कठिन विषयों को अधिक समय मिले और पुराने अध्यायों की पुनरावृत्ति भी होती रहे। टाइपिंग का अभ्यास करते समय केवल गति बढ़ाने पर ध्यान न दें, बल्कि सही वर्तनी, मात्रा, विराम चिह्न और शब्दों के बीच उचित दूरी का भी ध्यान रखें। यदि बार बार एक जैसी गलती हो रही है, तो उसे लिखकर अलग से अभ्यास करें। प्रतिदिन थोड़े समय का नियमित अभ्यास लंबे समय में बेहतर परिणाम दे सकता है। अपनी प्रगति का मूल्यांकन समान अवधि और समान कठिनाई वाले अभ्यास से करें।",
-"भारत का संविधान देश की शासन व्यवस्था का आधार है। इसमें नागरिकों के मौलिक अधिकारों, राज्य के नीति निर्देशक तत्वों और मौलिक कर्तव्यों का उल्लेख किया गया है। लोकतांत्रिक व्यवस्था में संसद, कार्यपालिका और न्यायपालिका की अपनी अलग-अलग भूमिकाएँ होती हैं। संसद कानून बनाती है और सरकार के कार्यों पर चर्चा तथा नियंत्रण का कार्य भी करती है। न्यायपालिका संविधान और कानूनों की व्याख्या करती है तथा नागरिकों के अधिकारों की रक्षा करती है। एक जागरूक नागरिक को अपने अधिकारों के साथ-साथ अपने कर्तव्यों की जानकारी भी होनी चाहिए। सार्वजनिक जीवन में ईमानदारी, समानता, सहिष्णुता और जिम्मेदारी का विशेष महत्व है। देश का विकास तभी संभव है जब शिक्षा, स्वास्थ्य, रोजगार, पर्यावरण और आधारभूत सुविधाओं पर निरंतर ध्यान दिया जाए।",
-"समय प्रबंधन किसी भी लक्ष्य को प्राप्त करने की महत्वपूर्ण कला है। दिन की शुरुआत में अपने कार्यों की सूची बनाना और उन्हें प्राथमिकता के अनुसार पूरा करना उपयोगी होता है। बड़े लक्ष्य को छोटे चरणों में बाँटने से काम आसान दिखाई देता है और प्रगति को मापना भी सरल होता है। पढ़ाई के दौरान मोबाइल फोन और अन्य अनावश्यक व्यवधानों से दूरी बनाए रखना चाहिए। प्रत्येक अभ्यास के बाद अपनी गलतियों का विश्लेषण करें और अगली बार उन्हें सुधारने का प्रयास करें। स्वास्थ्य का ध्यान रखना भी सफलता के लिए जरूरी है, इसलिए पर्याप्त नींद, संतुलित भोजन और नियमित शारीरिक गतिविधि को दिनचर्या में शामिल करें। निरंतर प्रयास, धैर्य और आत्मविश्वास से कठिन कार्य भी पूरे किए जा सकते हैं।"
-]
+var typingSentenceBanks = {
+  "en": {
+    "ssc": [
+      "Careful preparation for a recruitment examination begins with reading the official syllabus and understanding the skills that will be assessed.",
+      "A candidate can build confidence by making a realistic study plan and completing a reasonable set of tasks every morning.",
+      "Public institutions depend on accurate records, transparent procedures, and clear communication between departments.",
+      "A typing examination requires attention to punctuation, capital letters, spaces, and the correct sequence of words.",
+      "Regular revision helps learners connect new concepts with information they have studied during earlier sessions.",
+      "Clear instructions and consistent procedures allow a clerk to handle documents efficiently without overlooking important details.",
+      "Logical reasoning requires a person to examine the available information before drawing a conclusion.",
+      "Mock tests provide an opportunity to discover weaknesses and practise working within a limited period.",
+      "Government offices often maintain registers to record applications, correspondence, and the progress of pending requests.",
+      "A well-prepared applicant verifies the examination venue and follows the instructions printed on the admission document.",
+      "Citizens benefit when public services are accessible, reliable, and supported by an effective grievance procedure.",
+      "Reading educational articles about geography, culture, and science can improve both vocabulary and general awareness.",
+      "Accuracy in numerical calculations is essential when preparing reports, reviewing records, or checking official forms.",
+      "A balanced routine gives sufficient time to practice difficult subjects and review topics that are already familiar.",
+      "Students can evaluate their progress by comparing the results of similar practice tests over a period of several weeks.",
+      "Effective administration requires fairness, accountability, and respect for rules that apply equally to every applicant."
+    ],
+    "economy": [
+      "A healthy economy depends on productive workers, reliable infrastructure, and institutions that encourage responsible investment.",
+      "Households use bank accounts to manage income, make payments, build savings, and prepare for unexpected expenses.",
+      "Inflation reduces the purchasing power of money when the general level of prices increases over time.",
+      "Small businesses need a steady supply of raw materials, dependable transport, and timely access to working capital.",
+      "Digital payment services can simplify everyday transactions when customers carefully verify the details of each transfer.",
+      "Public expenditure supports essential services such as education, healthcare, transport, and access to clean water.",
+      "Financial literacy helps people understand interest rates, service charges, insurance coverage, and repayment obligations.",
+      "Investment in vocational training can improve productivity and broaden employment opportunities across different industries.",
+      "A budget is useful because it brings expected income and expenditure together in one organized plan.",
+      "Rural markets benefit from better roads, storage facilities, and information about demand for agricultural products.",
+      "Commercial banks connect savers with borrowers while managing the risks associated with deposits and lending.",
+      "Manufacturing enterprises rely on efficient production processes, quality control, and reliable supply chains.",
+      "Central banks monitor economic conditions when considering changes in monetary policy and financial regulation.",
+      "Consumers should compare the total cost of financial products rather than focusing only on attractive promotional claims.",
+      "Tax revenue allows governments to fund public infrastructure and maintain services that support economic activity.",
+      "Responsible economic decisions require accurate data, transparent information, and attention to the needs of communities."
+    ],
+    "tech": [
+      "Computer systems use hardware and software to process information according to instructions provided by their users.",
+      "Cloud storage helps organizations access files across authorized devices while maintaining appropriate security controls.",
+      "Strong passwords and multi-factor authentication reduce the risk of unauthorized access to online accounts.",
+      "Artificial intelligence can assist with repetitive tasks, but people should verify important results before relying on them.",
+      "Software development teams use version control to record changes and review improvements before releasing an application.",
+      "Accessible websites use readable text, meaningful labels, clear navigation, and controls that work with different input devices.",
+      "Regular backups help individuals and organizations recover information after accidental deletion or equipment failure.",
+      "Database systems organize records so that authorized users can retrieve and update information efficiently.",
+      "Mobile applications should be tested under different network conditions and on a variety of screen sizes.",
+      "Digital signatures and secure connections can help protect the integrity of information exchanged between systems.",
+      "Computer networks allow devices to communicate through established standards and carefully managed connections.",
+      "Responsible handling of personal data requires collecting only information that is necessary for a clearly defined purpose.",
+      "Software testing includes checking expected behaviour, reviewing error messages, and identifying conditions that cause failures.",
+      "Search engines help users discover information, but the quality and reliability of each source should be evaluated.",
+      "Modern keyboards, touch screens, and assistive technologies provide different ways for people to interact with computers.",
+      "Effective technical documentation explains how a system works and gives users practical instructions for common tasks."
+    ],
+    "corporate": [
+      "Efficient office administration depends on organized records, timely communication, and clearly defined responsibilities.",
+      "A shift handover should include pending assignments, important updates, equipment concerns, and relevant deadlines.",
+      "Inventory records help employees identify stock differences and arrange the timely replenishment of essential products.",
+      "Customer service improves when employees listen carefully, record concerns accurately, and explain available solutions clearly.",
+      "Project managers coordinate schedules, resources, and team responsibilities to keep work aligned with agreed objectives.",
+      "Spreadsheets can organize figures and calculate totals, but formulas should be checked before reports are distributed.",
+      "Employees should follow established safety procedures when operating equipment or moving materials within a workplace.",
+      "An effective meeting has a clear purpose, a reasonable agenda, and an accurate record of the decisions made.",
+      "Professional correspondence uses precise language, an appropriate tone, and correct details about the subject being discussed.",
+      "Regular training helps employees understand new procedures, improve existing skills, and respond to changing requirements.",
+      "A reliable dispatch process includes verifying product details, checking quantities, and recording the movement of goods.",
+      "Workplace feedback is most useful when it identifies specific behaviour and suggests a practical way to improve performance.",
+      "Supervisors can reduce delays by identifying dependencies and ensuring that team members have the necessary resources.",
+      "Accurate invoices and purchase records allow an organization to review expenses and investigate unexpected differences.",
+      "Confidential documents should be shared only with authorized people through approved communication channels.",
+      "Teamwork becomes more effective when colleagues respect different viewpoints and communicate problems before they become urgent."
+    ],
+    "common": [
+      "Daily practice becomes more effective when a learner establishes a clear objective and reviews the result after completing each exercise.",
+      "Reading unfamiliar material encourages concentration and develops the ability to recognize new words in their proper context.",
+      "Small improvements made consistently over many weeks often produce more dependable results than occasional bursts of effort.",
+      "Accurate written communication requires complete sentences, suitable punctuation, and attention to the meaning of each expression.",
+      "Planning a task in advance helps a person identify the resources, information, and time needed to complete it properly.",
+      "An organized workspace reduces unnecessary distractions and makes it easier to maintain focus on the current task.",
+      "People learn from errors when they examine what went wrong and adopt a practical method of preventing similar mistakes.",
+      "Clear explanations allow readers to understand an unfamiliar subject without needing to guess the meaning of important terms.",
+      "Reliable information should be checked against trustworthy sources before it is included in an important report.",
+      "Good time management involves setting priorities, allowing for unexpected delays, and reviewing progress at suitable intervals.",
+      "Maintaining a simple record of completed exercises can help identify patterns that would otherwise be difficult to notice.",
+      "Attention to detail is valuable in many professions because a minor error can create confusion or delay further work.",
+      "Regular reading develops vocabulary and introduces sentence structures that may appear in formal written examinations.",
+      "Effective learning combines attentive practice, thoughtful revision, and patience when a new skill takes time to develop.",
+      "People can improve their ability to solve complex problems by dividing them into smaller and more manageable tasks.",
+      "Written instructions are easier to follow when each action is described clearly and presented in a sensible sequence.",
+      "Constructive feedback provides useful information about strengths as well as areas where further practice may be required.",
+      "Comparing similar exercises under similar conditions makes it easier to measure genuine improvement over time."
+    ]
+  },
+  "hi": {
+    "ssc": [
+      "प्रतियोगी परीक्षा की तैयारी शुरू करने से पहले आधिकारिक पाठ्यक्रम और परीक्षा के निर्देशों को ध्यान से समझना चाहिए।",
+      "सरकारी कार्यालयों में आवेदन पत्र, पत्राचार और अन्य दस्तावेजों का व्यवस्थित अभिलेख रखना बहुत आवश्यक होता है।",
+      "नियमित अभ्यास से अभ्यर्थी की एकाग्रता बढ़ती है और निर्धारित समय के भीतर सही उत्तर देने की क्षमता विकसित होती है।",
+      "टाइपिंग परीक्षा में गति के साथ सही वर्तनी, मात्राओं, विराम चिह्नों और शब्दों के बीच उचित दूरी का ध्यान रखना जरूरी है।",
+      "लोकतांत्रिक शासन व्यवस्था में नागरिकों के अधिकारों की रक्षा के साथ उनके कर्तव्यों का भी विशेष महत्व होता है।",
+      "किसी प्रश्न का समाधान करने से पहले उपलब्ध तथ्यों की समीक्षा करना और सही निष्कर्ष तक पहुँचना आवश्यक है।",
+      "समय सारणी बनाते हुए कठिन विषयों को पर्याप्त समय देना चाहिए और पुराने अध्यायों की नियमित पुनरावृत्ति करनी चाहिए।",
+      "जनसेवाओं की गुणवत्ता तब बेहतर होती है जब प्रशासनिक प्रक्रियाएँ स्पष्ट, पारदर्शी और सभी नागरिकों के लिए सुलभ हों।",
+      "अभ्यास परीक्षा का परिणाम देखकर उम्मीदवार अपनी कमजोरियों को पहचान सकता है और आगे की तैयारी में सुधार कर सकता है।",
+      "भारतीय इतिहास, भूगोल, विज्ञान और संस्कृति का अध्ययन सामान्य ज्ञान के साथ भाषा की समझ को भी विकसित करता है।",
+      "परीक्षा केंद्र पर पहुँचने से पहले प्रवेश पत्र में लिखे हुए समय, स्थान और आवश्यक दस्तावेजों की जानकारी अवश्य जाँचें।",
+      "सार्वजनिक कार्यालय में कार्यरत कर्मचारी को प्रत्येक आवेदन की स्थिति का विवरण सही और व्यवस्थित रूप से दर्ज करना चाहिए।",
+      "समान अवधि वाले अभ्यासों के परिणामों की तुलना करने से वास्तविक सुधार का अनुमान लगाना अधिक आसान हो जाता है।",
+      "प्रशासनिक कार्यों में निष्पक्षता, समय की पाबंदी और सार्वजनिक नियमों के प्रति सम्मान का विशेष महत्व होता है।"
+    ],
+    "economy": [
+      "अर्थव्यवस्था के विकास में कृषि, उद्योग, व्यापार, परिवहन और सेवा क्षेत्रों की महत्वपूर्ण भूमिका होती है।",
+      "बैंक खाते के माध्यम से परिवार अपनी आय, बचत और नियमित खर्चों का व्यवस्थित प्रबंधन कर सकते हैं।",
+      "वस्तुओं और सेवाओं की कीमतों में सामान्य वृद्धि होने पर मुद्रा की क्रय शक्ति प्रभावित हो सकती है।",
+      "छोटे उद्यमों को उत्पादन जारी रखने के लिए कच्चे माल, परिवहन और कार्यशील पूंजी की समय पर आवश्यकता होती है।",
+      "डिजिटल भुगतान करते समय प्राप्तकर्ता का नाम और विवरण जाँचना वित्तीय सुरक्षा के लिए उपयोगी होता है।",
+      "सरकारी व्यय से शिक्षा, स्वास्थ्य, सड़क निर्माण और अन्य आवश्यक सार्वजनिक सुविधाओं को सहायता मिलती है।",
+      "वित्तीय साक्षरता नागरिकों को ब्याज दर, बीमा, ऋण की शर्तों और सेवा शुल्क को समझने में मदद करती है।",
+      "कौशल विकास में निवेश करने से कामगारों की उत्पादकता बढ़ सकती है और रोजगार के नए अवसर विकसित हो सकते हैं।",
+      "परिवार का बजट अपेक्षित आय और संभावित खर्चों को समझने तथा भविष्य की आवश्यकताओं की योजना बनाने में सहायक होता है।",
+      "ग्रामीण क्षेत्रों में बेहतर सड़क, भंडारण और बाजार संबंधी जानकारी से किसानों तथा छोटे व्यापारियों को लाभ हो सकता है।",
+      "वाणिज्यिक बैंक जमा स्वीकार करते हैं और उचित नियमों के अंतर्गत व्यक्तियों तथा व्यवसायों को ऋण उपलब्ध कराते हैं।",
+      "आर्थिक नीति बनाते समय उत्पादन, रोजगार, कीमतों और अन्य महत्वपूर्ण संकेतकों का सावधानीपूर्वक अध्ययन किया जाता है।",
+      "उपभोक्ताओं को किसी वित्तीय उत्पाद का चयन करने से पहले उसकी शर्तें और कुल लागत समझ लेनी चाहिए।",
+      "व्यावसायिक गतिविधियों में पारदर्शिता और सही वित्तीय अभिलेख रखने से निर्णय लेने की प्रक्रिया अधिक विश्वसनीय बनती है।"
+    ],
+    "tech": [
+      "कंप्यूटर में हार्डवेयर और सॉफ्टवेयर मिलकर उपयोगकर्ता के निर्देशों के अनुसार सूचना को संसाधित करने का कार्य करते हैं।",
+      "डिजिटल दस्तावेजों को सुरक्षित रखने के लिए नियमित बैकअप और उचित पासवर्ड व्यवस्था अपनाना उपयोगी होता है।",
+      "कृत्रिम बुद्धिमत्ता अनेक दोहराए जाने वाले कार्यों में सहायता कर सकती है, लेकिन महत्वपूर्ण परिणामों की पुष्टि आवश्यक है।",
+      "वेबसाइट का निर्माण करते समय विभिन्न आकार की स्क्रीन पर उसके उपयोग और स्पष्टता की जाँच करनी चाहिए।",
+      "डेटाबेस में सूचनाओं को व्यवस्थित रूप से रखा जाता है ताकि अधिकृत उपयोगकर्ता उन्हें सरलता से प्राप्त कर सकें।",
+      "ऑनलाइन खाते में मजबूत पासवर्ड और अतिरिक्त प्रमाणीकरण का उपयोग उसकी सुरक्षा बढ़ाने में सहायक होता है।",
+      "क्लाउड सेवाओं का उपयोग दस्तावेजों और अन्य डिजिटल संसाधनों को अधिकृत उपकरणों पर उपलब्ध कराने के लिए किया जाता है।",
+      "सॉफ्टवेयर में बदलाव करने के बाद नए और पुराने कार्यों की जाँच करने से संभावित त्रुटियों को पहचानने में मदद मिलती है।",
+      "मोबाइल एप्लिकेशन की गुणवत्ता जाँचते समय इंटरनेट की अलग-अलग गति और विभिन्न उपकरणों पर ध्यान देना आवश्यक है।",
+      "व्यक्तिगत जानकारी का सुरक्षित उपयोग करने के लिए केवल आवश्यक विवरण एकत्र करना और उचित अनुमति लेना चाहिए।",
+      "कंप्यूटर नेटवर्क स्थापित नियमों के माध्यम से विभिन्न उपकरणों को आपस में सूचना भेजने और प्राप्त करने की सुविधा देता है।",
+      "तकनीकी दस्तावेज में सामान्य समस्याओं के समाधान और किसी प्रणाली के उपयोग से संबंधित स्पष्ट निर्देश होने चाहिए।",
+      "इंटरनेट पर उपलब्ध जानकारी का उपयोग करते समय उसके स्रोत की विश्वसनीयता और विषय की प्रासंगिकता की जाँच करें।",
+      "अच्छी डिजिटल सेवाओं में स्पष्ट भाषा, सरल संचालन और ऐसी सुविधाएँ होनी चाहिए जिनका उपयोग विभिन्न लोग कर सकें।"
+    ],
+    "corporate": [
+      "कार्यालय में कार्यों को समय पर पूरा करने के लिए जिम्मेदारियों का स्पष्ट विभाजन और नियमित संवाद आवश्यक होता है।",
+      "ग्राहक की समस्या को ध्यान से सुनना और उसके विवरण को सही ढंग से दर्ज करना अच्छी सेवा का आधार है।",
+      "भंडार प्रबंधन में उपलब्ध माल, प्राप्त सामग्री और भेजी गई वस्तुओं का सही हिसाब रखना महत्वपूर्ण होता है।",
+      "कार्य की अगली पाली को जिम्मेदारी सौंपते समय लंबित कार्यों और जरूरी सूचनाओं की पूरी जानकारी देनी चाहिए।",
+      "परियोजना की योजना बनाते समय समय सीमा, आवश्यक संसाधनों और टीम के सदस्यों की भूमिकाओं पर विचार करना चाहिए।",
+      "स्प्रेडशीट में तैयार रिपोर्ट साझा करने से पहले गणना, तिथियों और दर्ज किए गए आँकड़ों की पुष्टि करनी चाहिए।",
+      "कार्यस्थल पर उपकरणों का उपयोग करते समय निर्धारित सुरक्षा प्रक्रियाओं का पालन करना सभी कर्मचारियों की जिम्मेदारी है।",
+      "बैठक तभी उपयोगी होती है जब उसका उद्देश्य स्पष्ट हो और लिए गए निर्णयों का सही विवरण दर्ज किया जाए।",
+      "व्यावसायिक पत्राचार में उचित भाषा, स्पष्ट विषय और संबंधित जानकारी की शुद्धता का ध्यान रखना आवश्यक होता है।",
+      "नियमित प्रशिक्षण से कर्मचारियों को नई प्रक्रियाएँ समझने और अपने कार्य से संबंधित कौशल सुधारने का अवसर मिलता है।",
+      "वस्तुओं को ग्राहक तक भेजने से पहले उनकी संख्या, गुणवत्ता और पते से संबंधित विवरण की जाँच करनी चाहिए।",
+      "प्रबंधक आवश्यक संसाधन उपलब्ध कराकर और समस्याओं की समय पर पहचान करके कार्य में होने वाली देरी कम कर सकते हैं।",
+      "सहकर्मियों के अलग विचारों का सम्मान करने और समय पर संवाद करने से टीम के कार्य में सुधार हो सकता है।",
+      "गोपनीय कार्यालय दस्तावेजों को केवल अधिकृत व्यक्तियों के साथ स्वीकृत माध्यम से साझा करना चाहिए।"
+    ],
+    "common": [
+      "नियमित अध्ययन के लिए एक स्पष्ट उद्देश्य निर्धारित करना और अभ्यास पूरा होने के बाद अपने परिणाम की समीक्षा करना उपयोगी होता है।",
+      "नए विषयों पर लिखे लेख पढ़ने से शब्दावली बढ़ती है और औपचारिक भाषा को समझने की क्षमता विकसित होती है।",
+      "किसी बड़े लक्ष्य को छोटे और व्यावहारिक चरणों में बाँटने से उसे पूरा करने की योजना बनाना आसान हो जाता है।",
+      "सही लिखित संवाद के लिए पूर्ण वाक्य, उपयुक्त विराम चिह्न और प्रत्येक शब्द के अर्थ पर ध्यान देना आवश्यक है।",
+      "पर्याप्त तैयारी करने से व्यक्ति कार्य के लिए जरूरी साधनों और समय का पहले से अनुमान लगा सकता है।",
+      "कार्यस्थल को व्यवस्थित रखने से अनावश्यक व्यवधान कम होते हैं और वर्तमान काम पर ध्यान केंद्रित करना आसान होता है।",
+      "बार-बार होने वाली गलतियों को पहचानकर उनका अलग से अभ्यास करने पर किसी कौशल में धीरे-धीरे सुधार किया जा सकता है।",
+      "किसी अपरिचित विषय की स्पष्ट व्याख्या पाठक को महत्वपूर्ण शब्दों का अर्थ और उनका सही संदर्भ समझने में सहायता देती है।",
+      "महत्वपूर्ण रिपोर्ट में जानकारी शामिल करने से पहले उसे विश्वसनीय स्रोतों से जाँच लेना एक अच्छी कार्यप्रणाली है।",
+      "समय का सही प्रबंधन करने के लिए प्राथमिकताएँ तय करें और आवश्यकतानुसार अपनी योजना में परिवर्तन करते रहें।",
+      "अभ्यास का नियमित अभिलेख रखने से प्रगति और उन समस्याओं की पहचान करना आसान होता है जिन पर अतिरिक्त ध्यान चाहिए।",
+      "कई व्यवसायों में छोटी से छोटी जानकारी का सही होना आवश्यक है क्योंकि मामूली त्रुटि भी आगे के काम में देरी कर सकती है।",
+      "निरंतर पढ़ने की आदत से नए वाक्य विन्यास का परिचय मिलता है और भाषा की समझ अधिक विस्तृत होती है।",
+      "किसी नए कौशल को विकसित करने के लिए ध्यानपूर्वक अभ्यास, नियमित पुनरावृत्ति और धैर्य की आवश्यकता होती है।",
+      "जटिल समस्या को छोटे भागों में विभाजित करके प्रत्येक भाग का समाधान खोजने से कार्य अधिक सरल हो सकता है।",
+      "लिखित निर्देशों में प्रत्येक चरण का स्पष्ट वर्णन और उनका उचित क्रम पाठक के लिए विशेष रूप से सहायक होता है।",
+      "रचनात्मक सुझाव व्यक्ति को अपनी खूबियों का पता लगाने और आगे के सुधार के लिए आवश्यक क्षेत्रों की पहचान करने में मदद करते हैं।",
+      "एक जैसी परिस्थितियों में किए गए अभ्यासों की तुलना करने से समय के साथ अपनी वास्तविक प्रगति का आकलन किया जा सकता है।"
+    ]
+  }
 };
+var typingTopicTerms = {
+  "en": {
+    "ssc": [
+      "examination instructions",
+      "public administration",
+      "time management",
+      "official documents",
+      "logical reasoning",
+      "general awareness",
+      "typing accuracy",
+      "revision techniques"
+    ],
+    "economy": [
+      "household budgets",
+      "digital banking",
+      "financial inclusion",
+      "public infrastructure",
+      "market demand",
+      "employment skills",
+      "consumer protection",
+      "business records"
+    ],
+    "tech": [
+      "data privacy",
+      "cloud computing",
+      "software testing",
+      "computer networks",
+      "digital literacy",
+      "website accessibility",
+      "information security",
+      "online services"
+    ],
+    "corporate": [
+      "workplace safety",
+      "customer support",
+      "inventory management",
+      "office correspondence",
+      "team coordination",
+      "quality control",
+      "project planning",
+      "daily reporting"
+    ]
+  },
+  "hi": {
+    "ssc": [
+      "परीक्षा के निर्देश",
+      "लोक प्रशासन",
+      "समय प्रबंधन",
+      "आधिकारिक दस्तावेज",
+      "तार्किक क्षमता",
+      "सामान्य ज्ञान",
+      "टाइपिंग की शुद्धता",
+      "पुनरावृत्ति की विधियाँ"
+    ],
+    "economy": [
+      "पारिवारिक बजट",
+      "डिजिटल बैंकिंग",
+      "वित्तीय समावेशन",
+      "सार्वजनिक सुविधाएँ",
+      "बाजार की माँग",
+      "रोजगार संबंधी कौशल",
+      "उपभोक्ता संरक्षण",
+      "व्यावसायिक अभिलेख"
+    ],
+    "tech": [
+      "डेटा की गोपनीयता",
+      "क्लाउड कंप्यूटिंग",
+      "सॉफ्टवेयर परीक्षण",
+      "कंप्यूटर नेटवर्क",
+      "डिजिटल साक्षरता",
+      "वेबसाइट की सुलभता",
+      "सूचना सुरक्षा",
+      "ऑनलाइन सेवाएँ"
+    ],
+    "corporate": [
+      "कार्यस्थल की सुरक्षा",
+      "ग्राहक सहायता",
+      "भंडार प्रबंधन",
+      "कार्यालयी पत्राचार",
+      "टीम का समन्वय",
+      "गुणवत्ता नियंत्रण",
+      "परियोजना की योजना",
+      "दैनिक रिपोर्ट"
+    ]
+  }
+};
+var typingStudyActivities = {
+  "en": [
+    "summarize the main ideas in clear language",
+    "compare examples from different situations",
+    "check important terms against a reliable source",
+    "identify practical questions that need further explanation",
+    "prepare an organized set of revision notes",
+    "describe a realistic example in their own words",
+    "review the relationship between important concepts",
+    "write a concise explanation of the central idea",
+    "evaluate the accuracy of the available information",
+    "create a list of useful observations for future practice",
+    "explain the purpose of each important procedure",
+    "distinguish established facts from unsupported assumptions"
+  ],
+  "hi": [
+    "मुख्य विचारों को सरल भाषा में लिख सकते हैं",
+    "अलग-अलग परिस्थितियों के उदाहरणों की तुलना कर सकते हैं",
+    "महत्वपूर्ण शब्दों का अर्थ विश्वसनीय स्रोत से जाँच सकते हैं",
+    "अधिक स्पष्टीकरण की आवश्यकता वाले प्रश्नों को पहचान सकते हैं",
+    "पुनरावृत्ति के लिए व्यवस्थित नोट तैयार कर सकते हैं",
+    "अपने शब्दों में एक व्यावहारिक उदाहरण लिख सकते हैं",
+    "महत्वपूर्ण अवधारणाओं का आपसी संबंध समझ सकते हैं",
+    "मुख्य विचार का संक्षिप्त विवरण तैयार कर सकते हैं",
+    "उपलब्ध जानकारी की शुद्धता की जाँच कर सकते हैं",
+    "आने वाले अभ्यास के लिए उपयोगी बातें दर्ज कर सकते हैं",
+    "प्रत्येक महत्वपूर्ण प्रक्रिया का उद्देश्य समझ सकते हैं",
+    "प्रमाणित तथ्यों और अपुष्ट धारणाओं में अंतर कर सकते हैं"
+  ]
+};
+
+var typingTopics = ["ssc","economy","tech","corporate"];
+var typingPassageSeen = Object.create(null);
+var typingSequence = (Math.random()*4294967296) >>> 0;
+function typingRandomSource() {
+  // A new seeded sequence on every generation, including rapid clicks.
+  var state = (++typingSequence) >>> 0;
+  return function() {
+    state = (state + 0x6D2B79F5) | 0;
+    var t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t ^= t + Math.imul(t ^ (t >>> 7), 61 | t);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+function typingShuffle(items, random) {
+  var result = items.slice();
+  for (var i=result.length-1;i>0;i--) {
+    var j = Math.floor(random()*(i+1));
+    var temp=result[i]; result[i]=result[j]; result[j]=temp;
+  }
+  return result;
+}
+function typingVariantSentences(lang, topic, random) {
+  var terms=typingShuffle(typingTopicTerms[lang][topic],random);
+  var activities=typingShuffle(typingStudyActivities[lang],random);
+  return activities.map(function(activity,i) {
+    var term=terms[i%terms.length], variant=Math.floor(random()*4);
+    if(lang==="hi") {
+      if(variant===0) return "विद्यार्थी "+term+" से संबंधित सामग्री पढ़कर "+activity+"।";
+      if(variant===1) return term+" से संबंधित अभ्यास के दौरान विद्यार्थी "+activity+"।";
+      if(variant===2) return term+" के विषय में जानकारी प्राप्त करने के बाद शिक्षार्थी "+activity+"।";
+      return "जब विद्यार्थी "+term+" से जुड़ी सामग्री का पुनरावलोकन करते हैं, तब वे "+activity+"।";
+    }
+    if(variant===0) return "When studying "+term+", learners can "+activity+".";
+    if(variant===1) return "A practical way to explore "+term+" is to "+activity+".";
+    if(variant===2) return "After reading about "+term+", students can "+activity+".";
+    return "During a practice session on "+term+", learners can "+activity+".";
+  });
+}
+function generateTypingPassage(language, selectedTopic, minutes) {
+  var lang=language==="hi"?"hi":"en";
+  var topic=typingTopics.indexOf(selectedTopic)>=0?selectedTopic:selectedTopic==="ai_mix"?"ai_mix":"ssc";
+  var duration=[1,3,5,10].indexOf(Number(minutes))>=0?Number(minutes):1;
+  var target={1:125,3:260,5:420,10:650}[duration];
+  var key=lang+":"+topic+":"+duration;
+  var seen=typingPassageSeen[key] || (typingPassageSeen[key]=new Set());
+  var passage;
+  do {
+    var random=typingRandomSource();
+    var topics=topic==="ai_mix"?typingTopics:[topic];
+    var topical=[];
+    topics.forEach(function(name){
+      topical=topical.concat(typingSentenceBanks[lang][name],typingVariantSentences(lang,name,random));
+    });
+    topical=typingShuffle(topical,random);
+    var common=typingShuffle(typingSentenceBanks[lang].common,random);
+    var chosen=[],count=0;
+    // Topic material stays dominant; independent general sentences add variety.
+    while(count<target && (topical.length || common.length)) {
+      var useCommon=chosen.length%4===3;
+      var sentence=(useCommon && common.length)||!topical.length?common.pop():topical.pop();
+      if(!sentence || chosen.indexOf(sentence)>=0)continue;
+      chosen.push(sentence);
+      count+=sentence.trim().split(/\s+/).length;
+    }
+    passage=chosen.join(" ");
+    // Never return an identical passage again within the current practice session.
+  } while(seen.has(passage));
+  seen.add(passage);
+  return passage;
+}
+
 var tyTimer = null;
 var tyTimeLeft = 60;
 var tyStarted = false;
-var tyPassIdx = 0;
 var tyFinished = false;
 var typingComposition = false;
 
@@ -4420,33 +4767,21 @@ var sec = seconds % 60;
 return m + ":" + String(sec).padStart(2, "0");
 }
 
-function getTypingPool() {
-var lang = document.getElementById("ty-language");
-if (lang && lang.value === "hi") return typingPassages.hindi;
-var topic = document.getElementById("ty-topic").value;
-var pool = typingPassages[topic] || typingPassages.ssc;
-if (topic === "ai_mix") pool = [].concat(typingPassages.ssc, typingPassages.economy, typingPassages.tech, typingPassages.corporate);
-return pool;
-}
-
 function changeTypingLanguage() {
-var lang = document.getElementById("ty-language").value;
-var topic = document.getElementById("ty-topic");
-if (topic) topic.disabled = lang === "hi";
-tyPassIdx = 0;
-document.getElementById("ty-text").innerText = getTypingPool()[0];
-var inp = document.getElementById("ty-input");
-if (inp) inp.placeholder = lang === "hi" ? "यहाँ हिंदी में टाइप करना शुरू करें..." : "Start typing here...";
-resetTypingTest();
+  var lang=document.getElementById("ty-language").value;
+  var inp=document.getElementById("ty-input");
+  if (inp) inp.placeholder=lang==="hi"?"यहाँ हिंदी में टाइप करना शुरू करें...":"Start typing here...";
+  aiChangeTypingText(null);
 }
-
 function aiChangeTypingText(btn) {
-var pool = getTypingPool();
-tyPassIdx = (tyPassIdx + 1) % pool.length;
-document.getElementById("ty-text").innerText = pool[tyPassIdx];
-resetTypingTest();
-if (btn) flashBtn(btn, "New Passage!");
+  var lang=document.getElementById("ty-language").value;
+  var topic=document.getElementById("ty-topic").value;
+  var minutes=getTypingDuration()/60;
+  document.getElementById("ty-text").innerText=generateTypingPassage(lang,topic,minutes);
+  resetTypingTest();
+  if(btn)flashBtn(btn,"New Passage!");
 }
+document.addEventListener("DOMContentLoaded",function(){changeTypingLanguage();});
 
 function resetTypingTest() {
 if (tyTimer) clearInterval(tyTimer);
