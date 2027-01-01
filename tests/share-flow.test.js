@@ -249,3 +249,52 @@ test("paid public note page limits visible content to a public sample",async()=>
   assert.match(res.body,/Sample preview/);
   assert.doesNotMatch(res.body,/PAID_ONLY_PRIVATE_TEXT/);
 });
+
+test("public directory exposes server-rendered links to available notes only", async () => {
+  const approved = {...note,price:0,title:"Real <title>"};
+  const inactive = {...note,id:"custom-note-1733000000002-cd34",title:"Inactive paid",price:29};
+  global.fetch=async url=>String(url).includes("study_notes?")?response(200,[approved,inactive]):response(200,[]);
+  const res=responseSink();
+  await require("../api/payments/entitlement")(request({directory:"1"}),res);
+  assert.equal(res.statusCode,200);
+  assert.match(res.body,/href="\/notes\/custom-note-1733000000000-ab12">Real &lt;title&gt;/);
+  assert.doesNotMatch(res.body,/Inactive paid|private-owner|storage_path/);
+});
+test("public catalog card includes owner share action linked to canonical note", () => {
+  const html=fs.readFileSync(path.join(__dirname,"..","index.html"),"utf8");
+  const cards=html.slice(html.indexOf("function renderCustomNotesCards()"),html.indexOf("function escapeHtml("));
+  assert.match(cards,/canonicalNoteLink.*Public PDF page.*isOwner.*custom-share-btn/);
+  assert.match(cards,/shareCreatorNote\(encodeURIComponent\(String\(item.id\)\)\)/);
+  assert.match(html,/href="\/study-notes"/);
+});
+test("public note metadata edit is authenticated, owner-scoped and allowlisted", async () => {
+  const oldService = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  // Deliberately invalid mock key, never used against a real server.
+  process.env.SUPABASE_SERVICE_ROLE_KEY = ["sb","secret","unit-test-invalid-key"].join("_");
+  try {
+    const calls=[];
+    global.fetch=async(url,options)=>{
+      calls.push({url:String(url),options});
+      if(String(url).includes("/auth/v1/user")) return response(200,{id:"owner-test"});
+      return {ok:true,status:200,text:async()=>JSON.stringify([{id:note.id}])};
+    };
+    const handler=require("../api/payments/entitlement");
+    const body={note_id:note.id,title:"Correct title",badge:"Revision",content:"Original and accurate description of the PDF.",rights_confirmed:true,price:100,creator_id:"other",moderation_status:"rejected"};
+    let res=responseSink();
+    await handler({method:"PATCH",headers:{},body},res);
+    assert.equal(res.statusCode,401);
+    assert.equal(calls.length,0);
+    res=responseSink();
+    await handler({method:"PATCH",headers:{authorization:"Bearer test-user"},body},res);
+    assert.equal(res.statusCode,200);
+    assert.equal(calls.length,2);
+    assert.match(calls[1].url,/creator_id=eq\.owner-test&price=eq\.0&moderation_status=eq\.approved&storage_path=not\.is\.null/);
+    assert.deepEqual(JSON.parse(calls[1].options.body),{title:"Correct title",badge:"Revision",content:"Original and accurate description of the PDF."});
+    global.fetch=async(url)=>String(url).includes("/auth/v1/user")?response(200,{id:"other-owner"}):({ok:true,status:200,text:async()=>"[]"});
+    res=responseSink();
+    await handler({method:"PATCH",headers:{authorization:"Bearer test-user"},body},res);
+    assert.equal(res.statusCode,404);
+  }finally{
+    if(oldService===undefined) delete process.env.SUPABASE_SERVICE_ROLE_KEY;else process.env.SUPABASE_SERVICE_ROLE_KEY=oldService;
+  }
+});

@@ -48,7 +48,7 @@ function shareHtml(note, price) {
     "<p class=\"price\">" + htmlEscape(priceLabel) + "</p><a class=\"cta\" href=\"" + cta + "\">" + htmlEscape(action) + "</a>" +
     "<article aria-label=\"" + (price > 0 ? "Public sample" : "Extracted study note text") + "\"><h2>" + (price > 0 ? "Sample preview" : "Study note — available text") + "</h2><p class=\"description\">" + htmlEscape(description) + "</p></article>" +
     "<p class=\"notice\">" + (price > 0 ? "Paid PDFs remain protected. A purchase is verified by the payment server and the private file is delivered only after buyer entitlement is confirmed." : "This is the text available from the creator’s free note. Open the original PDF to view all pages, diagrams and scanned material.") + "</p>" +
-    "<footer><a href=\"/about.html\">About</a><a href=\"/privacy-policy.html\">Privacy</a><a href=\"/terms.html\">Terms</a><a href=\"/contact.html\">Contact</a></footer>" +
+    "<footer><a href=\"/study-notes\">All published notes</a><a href=\"/about.html\">About</a><a href=\"/privacy-policy.html\">Privacy</a><a href=\"/terms.html\">Terms</a><a href=\"/contact.html\">Contact</a></footer>" +
     "</main></body></html>";
 }
 
@@ -80,7 +80,7 @@ async function loadPublicShareNote(noteId) {
   return { note, price };
 }
 
-async function loadPublicNoteSitemap() {
+async function loadPublicNoteRows() {
   const base = process.env.SUPABASE_URL;
   const anonKey = process.env.SUPABASE_ANON_KEY;
   if (!base || !anonKey) throw new Error("Public Supabase configuration is unavailable.");
@@ -88,7 +88,7 @@ async function loadPublicNoteSitemap() {
   const notes = [];
   const pageSize = 500;
   for (let offset = 0; ; offset += pageSize) {
-    const query = "study_notes?select=id,price,creator_id,storage_path&moderation_status=eq.approved&category=neq._chunk&storage_path=not.is.null&order=id.asc&limit=" +
+    const query = "study_notes?select=id,title,language,subject,price,creator_id,storage_path&moderation_status=eq.approved&category=neq._chunk&storage_path=not.is.null&order=id.asc&limit=" +
       pageSize + "&offset=" + offset;
     const response = await fetch(base + "/rest/v1/" + query, { headers });
     if (!response.ok) throw new Error("Public sitemap note lookup failed.");
@@ -111,13 +111,57 @@ async function loadPublicNoteSitemap() {
       if (row && row.active === true && row.delivery_ready === true) purchasable.set(row.id, row);
     }
   }
-  const urls = notes.filter(note => {
-    if (Number(note.price) <= 0) return true;
+  return notes.filter(note => {
+    if (!Number.isFinite(Number(note.price)) || Number(note.price) < 0) return false;
+    if (Number(note.price) === 0) return true;
     const product = purchasable.get(note.id);
     return !!product && product.creator_user_id === note.creator_id && Number(product.amount_paise) === Math.round(Number(note.price) * 100);
-  }).map(note => "https://www.freecvresume.co.in/notes/" + encodeURIComponent(note.id));
+  });
+}
+
+async function loadPublicNoteSitemap() {
+  const notes = await loadPublicNoteRows();
+  const urls = notes.map(note => "https://www.freecvresume.co.in/notes/" + encodeURIComponent(note.id));
   return "<?xml version=\"1.0\" encoding=\"UTF-8\"?><urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">" +
     urls.map(url => "<url><loc>" + url + "</loc></url>").join("") + "</urlset>";
+}
+
+function publicDirectoryHtml(notes) {
+  const items = notes.map(note => '<li><a href="/notes/' + encodeURIComponent(note.id) + '">' +
+    htmlEscape(String(note.title || "Study note").slice(0,180)) + '</a><span>' +
+    htmlEscape(String(note.subject || "Study notes").replace(/[-_]+/g," ")) + ' · ' +
+    htmlEscape(String(note.language || "As listed")) + ' · ' + (Number(note.price)>0 ? "₹"+Number(note.price).toFixed(2) : "Free") +
+    '</span></li>').join("");
+  return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
+    '<title>Published Study Notes and PDFs | FreeCVResume</title><meta name="description" content="Browse published free and paid study notes with individual PDF pages."><link rel="canonical" href="https://www.freecvresume.co.in/study-notes"><meta name="robots" content="index,follow">' +
+    '<style>body{font:16px/1.6 system-ui,sans-serif;color:#1e293b;background:#f1f5f9;margin:0}main{max-width:780px;margin:auto;padding:24px}a{color:#4338ca}ul{list-style:none;padding:0}li{background:white;border:1px solid #e2e8f0;border-radius:12px;padding:16px;margin:12px 0}li a{display:block;font-weight:700}li span{font-size:.85rem;color:#64748b}footer{margin-top:2rem}</style></head><body><main><a href="/">FreeCVResume</a><h1>Published study notes</h1><p>Browse the public note pages. Each listing includes the available text or sample and a way to open its original PDF.</p><ul>' +
+    (items || '<li>No public notes are available yet.</li>') + '</ul><footer><a href="/?tab=notes">Study notes marketplace</a> · <a href="/copyright-policy.html">Copyright policy</a> · <a href="/contact.html">Contact</a></footer></main></body></html>';
+}
+
+async function editPublishedFreeNote(req,res) {
+  res.setHeader("Cache-Control","no-store");
+  try {
+    const token=getBearer(req);
+    if (!token) return json(res,401,{error:"Sign in is required."});
+    const user=await supabaseUser(token);
+    if (!user || !user.id) return json(res,401,{error:"Sign in again."});
+    const b=req.body || {};
+    if (typeof b.note_id !== "string" || !/^custom-note-[A-Za-z0-9-]{8,100}$/.test(b.note_id) || b.rights_confirmed !== true ||
+        typeof b.title !== "string" || typeof b.badge !== "string" || typeof b.content !== "string")
+      return json(res,400,{error:"A valid note, text fields and rights confirmation are required."});
+    const patch={title:b.title.trim(),badge:b.badge.trim() || "STUDY NOTES",content:b.content.trim()};
+    if(!patch.title || patch.title.length>180 || patch.badge.length>80 || patch.content.length<20 || patch.content.length>12000)
+      return json(res,400,{error:"Check the public title and description lengths."});
+    // Only an owner-confirmed, already approved, stored free note may update its text fields.
+    // Price, creator, PDF location, review state and paid listing remain unchanged.
+    const filter="study_notes?id=eq."+encodeURIComponent(b.note_id)+"&creator_id=eq."+encodeURIComponent(user.id)+"&price=eq.0&moderation_status=eq.approved&storage_path=not.is.null";
+    const rows=await supabaseAdmin(filter+"&select=id", {method:"PATCH",headers:{Prefer:"return=representation"},body:JSON.stringify(patch)});
+    if (!Array.isArray(rows) || rows.length!==1 || rows[0].id!==b.note_id) return json(res,404,{error:"No editable published free note belongs to this account."});
+    return json(res,200,{saved:true});
+  } catch(error) {
+    console.error("public note edit failed",error && (error.supabaseCode || error.status) || "upstream_error");
+    return json(res,503,{error:"Cloud edit could not be saved."});
+  }
 }
 
 function sendShareNotFound(res) {
@@ -222,7 +266,23 @@ async function loadMarketplaceHistory(user, mode) {
 }
 
 module.exports = async function handler(req, res) {
+  if (req.method === "PATCH") return editPublishedFreeNote(req,res);
   if (req.method !== "GET") return json(res, 405, { error: "Method not allowed" });
+  if (String((req.query || {}).directory || "") === "1") {
+    try {
+      const notes = await loadPublicNoteRows();
+      res.setHeader("Content-Type","text/html; charset=utf-8");
+      res.setHeader("Cache-Control","public, s-maxage=60, stale-while-revalidate=300");
+      res.setHeader("X-Content-Type-Options","nosniff");
+      res.setHeader("Content-Security-Policy","default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'");
+      return res.status(200).send(publicDirectoryHtml(notes));
+    } catch(error) {
+      res.status(503).setHeader("Content-Type","text/html; charset=utf-8");
+      res.setHeader("Cache-Control","no-store");
+      res.setHeader("X-Robots-Tag","noindex, nofollow");
+      return res.send("<!doctype html><title>Notes temporarily unavailable</title><h1>Notes temporarily unavailable</h1><a href='/'>Home</a>");
+    }
+  }
   if (String((req.query || {}).sitemap || "") === "1") {
     try {
       const xml = await loadPublicNoteSitemap();

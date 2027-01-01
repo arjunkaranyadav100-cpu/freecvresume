@@ -1061,6 +1061,7 @@ Complete Static GK Master Notes for SSC CGL, CHSL, MTS & Railway Exams
 <h2 id="learning-resources-title" class="text-xl font-extrabold text-slate-900">Free learning resources</h2>
 <p>Use the study notes to revise a topic, then test your understanding without looking at the answers. For career preparation, build your resume with real projects and practise typing with a timer.</p>
 <div class="grid sm:grid-cols-2 gap-3">
+<a class="rounded-xl border p-4 font-bold text-indigo-700 underline" href="/study-notes">Browse all published PDF notes</a>
 <a class="rounded-xl border p-4 font-bold text-indigo-700 underline" href="/study-guides.html">Study, typing and resume practice guides</a>
 <a class="rounded-xl border p-4 font-bold text-indigo-700 underline" href="/economics-notes.html">Economics notes in Hindi</a>
 <a class="rounded-xl border p-4 font-bold text-indigo-700 underline" href="/geography-notes.html">Geography notes in Hindi</a>
@@ -1246,11 +1247,12 @@ Ignore the top and bottom 7% of each page during OCR (may omit content near page
 <label class="block font-bold text-slate-700">PDF text or accurate description *</label>
 <div class="flex flex-wrap gap-1.5">
 <button type="button" onclick="runDeepOcrOnUploadedPdf(this)" class="bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-extrabold px-2.5 py-1 rounded-lg shadow-xs cursor-pointer flex items-center gap-1">
-<i class="fa-solid fa-camera-rotate"></i> Run Image OCR (Scan Pages)
+<i class="fa-solid fa-camera-rotate"></i> Run Image OCR
 </button>
 </div>
 </div>
 <p class="text-[10px] text-emerald-700 font-bold mb-1">Check extracted text for errors. Describe the actual PDF in your own words; public descriptions may appear in search results.</p>
+<div class="flex flex-wrap items-center gap-2 mb-2 text-xs"><label for="ocrStartPage" class="font-semibold">OCR start page</label><input id="ocrStartPage" type="number" min="1" value="1" class="w-20 border rounded-lg p-1.5"><span class="text-slate-500">Scans up to 5 pages in the selected language. Review before publishing.</span></div>
 <textarea id="upNoteDesc" rows="6" required placeholder="Cleaned text & OCR lines from your PDF will appear here automatically, or you can paste/edit your study notes directly..." class="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs leading-relaxed"></textarea>
 </div>
 
@@ -2993,33 +2995,31 @@ localStorage.setItem("fcv_deleted_note_ids_v5", JSON.stringify(map));
 } catch (e) {}
 }
 
-function editCreatorNote(noteId) {
-if (!noteId) return;
-var list = getCustomNotesList();
-var note = null;
-for (var i = 0; i < list.length; i++) {
-if (String(list[i].id) === String(noteId)) { note = list[i]; break; }
-}
-if (!note) { alert("PDF note nahi mila."); return; }
+async function editCreatorNote(noteId) {
+var note = getCustomNotesList().find(function(row){return String(row.id)===String(noteId);});
 var acc = getActiveCreatorAccount();
-if (!isNoteOwnedByCreator(note, acc)) { alert("Aap sirf apne uploaded notes edit kar sakte hain."); return; }
-var title = prompt("PDF ka title badlein:", note.title || "");
+if (!note || !isNoteOwnedByCreator(note, acc)) { alert("Only the owner may edit their PDF."); return; }
+if (note.moderation_status !== "approved" || Number(note.price) !== 0 || !note.storage_path) {
+alert("This note needs the existing review process before public details can be changed. Contact support."); return;
+}
+var title = prompt("PDF title:", note.title || "");
 if (title === null) return;
-title = title.trim();
-if (!title) { alert("Title khaali nahi ho sakta."); return; }
-var badge = prompt("Category label / Badge badlein:", note.badge || "STUDY NOTES");
+var badge = prompt("Category label:", note.badge || "STUDY NOTES");
 if (badge === null) return;
-var desc = prompt("Description / note text badlein:", note.content || "");
+var desc = prompt("Accurate public description or readable PDF text:", note.content || "");
 if (desc === null) return;
-note.title = sanitizeNoteText(title).cleanText || title;
-note.badge = sanitizeNoteText(badge.trim()).cleanText || "STUDY NOTES";
-note.content = sanitizeNoteText(desc).cleanText || desc;
-saveCustomNotesList(list);
-renderCustomNotesCards();
-renderCreatorDashboard();
-updateDynamicSEOForNotes();
-filterMainStudyNotes();
-alert("Note details update ho gaye. Original PDF file ko replace nahi kiya gaya hai.");
+if (!title.trim() || desc.trim().length < 20) { alert("Enter a title and an accurate description of at least 20 characters."); return; }
+if (!confirm("I have permission to publish the PDF and confirm this description accurately represents it. Save publicly?")) return;
+try {
+if (!sbClient) throw new Error("Cloud service unavailable.");
+var result = await sbClient.auth.getSession(), session = result && result.data && result.data.session;
+if (!session || !session.access_token) throw new Error("Please sign in again.");
+var response = await fetch("/api/payments/entitlement", {method:"PATCH",headers:{"Content-Type":"application/json","Authorization":"Bearer "+session.access_token},body:JSON.stringify({note_id:noteId,title:title.trim().slice(0,180),badge:badge.trim().slice(0,80),content:desc.trim().slice(0,12000),rights_confirmed:true})});
+var data=await response.json();
+if (!response.ok || !data.saved) throw new Error(data.error || "Cloud save failed.");
+await syncNotesFromSupabase();
+alert("Public note description saved to the cloud. The share page will refresh shortly; Google indexing takes time.");
+} catch (e) { alert("Could not save the public note: "+(e.message||"Please try again.")); }
 }
 
 async function deleteCreatorNote(noteId) {
@@ -3081,7 +3081,7 @@ var lastUploadedPdfBuffer = null;
 function isGarbledLegacyFontText(str) {
 if (!str) return false;
 var s = String(str);
-if (/(vuqØekf|bdkbZ|Hkkjrh;|yksdra=k|vè;k;|D;ksafd|cSBuk|VkViV|lekurk|ljdkj|Hkwfedk|LokLF;|mUgksaus|gSa|ugha|fd;k|tkrk|\[Page \d+ OCR\]:|Gonstition of|EceReiol|Bueen Elizabeth)/.test(s)) {
+if (/(vuqØekf|bdkbZ|Hkkjrh;|yksdra=k|vè;k;|D;ksafd|cSBuk|VkViV|lekurk|ljdkj|Hkwfedk|LokLF;|mUgksaus|gSa|ugha|fd;k|tkrk|Gonstition of|EceReiol|Bueen Elizabeth)/.test(s)) {
 return true;
 }
 var weirdMatches = s.match(/[a-zA-Z][;%=~ØÈÙÚÛÜÝÞßàáâãäåæçèéêëìíîïðñòóôõö÷øùúûüýþÿ][a-zA-Z]/g);
@@ -3186,102 +3186,81 @@ var lastLoadedPdfDoc = null;
 var lastLoadedPdfTotalPages = 1;
 
 
-async function extractTextViaTesseractOCR(pdfDoc, maxPages, cropWatermark, onOcrProgress) {
+async function extractTextViaTesseractOCR(pdfDoc, maxPages, cropWatermark, onOcrProgress, startPage, language) {
 if (!window.Tesseract || !pdfDoc) return "";
-var totalP = pdfDoc.numPages || 1;
-var pagesToScan = [];
-// Pick up to maxPages representative pages (e.g., pages 1, 2, 3...)
-for (var p = 1; p <= Math.min(totalP, maxPages); p++) {
-pagesToScan.push(p);
-}
-
+var worker = await Tesseract.createWorker(language || "eng");
 var ocrResults = [];
 var canvas = document.createElement("canvas");
-var ctx = canvas.getContext("2d");
-
-for (var idx = 0; idx < pagesToScan.length; idx++) {
-var pageNum = pagesToScan[idx];
+var first = Math.max(1, Math.min(pdfDoc.numPages, Number(startPage) || 1));
+var count = Math.min(maxPages, pdfDoc.numPages - first + 1);
 try {
-if (onOcrProgress) {
-onOcrProgress(idx + 1, pagesToScan.length, pageNum);
+for (var idx=0; idx<count; idx++) {
+var pageNum=first+idx, page=null;
+try {
+if (onOcrProgress) onOcrProgress(idx, count, pageNum);
+page = await pdfDoc.getPage(pageNum);
+var base = page.getViewport({scale:1});
+var viewport = page.getViewport({scale:Math.min(2,1800/Math.max(base.width,base.height))});
+canvas.width=Math.ceil(viewport.width); canvas.height=Math.ceil(viewport.height);
+var context=canvas.getContext("2d");
+context.fillStyle="#fff";context.fillRect(0,0,canvas.width,canvas.height);
+await page.render({canvasContext:context,viewport:viewport}).promise;
+var timeoutId;
+var res;
+try {
+res=await Promise.race([worker.recognize(canvas),new Promise(function(_,reject){timeoutId=setTimeout(function(){reject(new Error("OCR page timed out"));},45000);})]);
+} finally {clearTimeout(timeoutId);}
+var words=res && res.data && String(res.data.text || "").trim();
+if (words && words.length>20 && Number(res.data.confidence)>=35) ocrResults.push(words);
+if (onOcrProgress) onOcrProgress(idx+1,count,pageNum);
+} catch (err) { console.warn("OCR page unavailable",pageNum); if(err && err.message === "OCR page timed out") break; }
+finally { if(page && page.cleanup) page.cleanup(); }
 }
-var page = await pdfDoc.getPage(pageNum);
-var viewport = page.getViewport({ scale: 1.4 });
-var fullW = Math.floor(viewport.width);
-var fullH = Math.floor(viewport.height);
-
-// Render page to offscreen canvas
-var tempCanvas = document.createElement("canvas");
-tempCanvas.width = fullW;
-tempCanvas.height = fullH;
-var tempCtx = tempCanvas.getContext("2d");
-await page.render({ canvasContext: tempCtx, viewport: viewport }).promise;
-
-// If cropWatermark is enabled, crop top 7% and bottom 7% header/footer watermarks
-var cropY = cropWatermark ? Math.floor(fullH * 0.07) : 0;
-var cropH = cropWatermark ? Math.floor(fullH * 0.86) : fullH;
-canvas.width = fullW;
-canvas.height = cropH;
-ctx.fillStyle = "#ffffff";
-ctx.fillRect(0, 0, fullW, cropH);
-ctx.drawImage(tempCanvas, 0, cropY, fullW, cropH, 0, 0, fullW, cropH);
-
-var ocrPromise = Tesseract.recognize(canvas, "eng");
-var timeoutPromise = new Promise(function(resolve) {
-setTimeout(function() { resolve(null); }, 6500);
-});
-var res = await Promise.race([ocrPromise, timeoutPromise]);
-if (res && res.data && res.data.text && res.data.text.trim().length > 5) {
-ocrResults.push("[Page " + pageNum + " OCR]: " + res.data.text.trim());
-}
-if (page.cleanup) page.cleanup();
-} catch (ocrErr) {}
-}
+} finally { canvas.width=0;canvas.height=0;await worker.terminate(); }
 return ocrResults.join("\n\n");
 }
-
 async function runDeepOcrOnUploadedPdf(btn) {
+if (window.__fcvOcrRunning || window.__fcvNoteFileProcessing) return;
 if (!lastLoadedPdfDoc) {
 alert("Please select a PDF file in Step 1 first!");
 return;
 }
 var st = document.getElementById("pdfSanitizeStatus");
 if (st) st.classList.remove("hidden");
-var cropChk = document.getElementById("upCropHeaderFooter");
-var shouldCrop = cropChk ? cropChk.checked : true;
+var shouldCrop = false; // OCR keeps original attribution and page edges.
 
+window.__fcvOcrRunning=true;
 if (btn) btn.disabled = true;
 var origHtml = btn ? btn.innerHTML : "";
 if (btn) btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1"></i> Running OCR...';
 
 try {
 var maxP = Math.min(lastLoadedPdfTotalPages || 5, 5);
+var start = Math.max(1,parseInt(document.getElementById("ocrStartPage").value,10)||1);
+var selected = document.getElementById("upNoteLang").value;
+var ocrLanguage = selected === "english" ? "eng" : ["hin","eng"];
 var ocrText = await extractTextViaTesseractOCR(lastLoadedPdfDoc, maxP, shouldCrop, function(doneIdx, totalToScan, pageNo) {
 var pct = Math.round((doneIdx / totalToScan) * 95);
 updateNoteUploadProgressUI(pct, '<i class="fa-solid fa-eye fa-spin mr-1 text-indigo-600"></i> AI OCR Reading Scanned Page ' + pageNo + ' (' + pct + '%)...');
 if (st) st.innerText = "⏳ Running AI Image OCR on Page " + pageNo + " (" + pct + "%)...";
-});
+},start,ocrLanguage);
 
 if (ocrText && ocrText.trim().length > 10) {
-rawUploadedNoteText = ocrText + "\n\n" + (rawUploadedNoteText || "");
+var currentText=document.getElementById("upNoteDesc").value.trim();
+rawUploadedNoteText = (currentText ? currentText + "\n\n" : "") + (currentText.includes(ocrText) ? "" : ocrText);
 reRunSanitizerPreview();
-updateNoteUploadProgressUI(100, '<i class="fa-solid fa-circle-check mr-1 text-emerald-600"></i> 100% OCR Text Extracted & Cleaned!');
+updateNoteUploadProgressUI(100, '<i class="fa-solid fa-circle-check mr-1 text-emerald-600"></i> OCR text extracted — review and correct it before publishing.');
 } else {
 updateNoteUploadProgressUI(100, "OCR could not extract readable text. Enter an accurate description of the original PDF.");
 if (st) st.innerText = "OCR unavailable — write a description of the actual PDF.";
 }
-} catch (e) {}
-
-if (btn) {
-btn.disabled = false;
-btn.innerHTML = origHtml;
-}
+} catch (e) { if (st) st.innerText="OCR unavailable. Check connectivity or add an accurate description."; } finally { window.__fcvOcrRunning=false; if (btn) {btn.disabled=false;btn.innerHTML=origHtml;} }
 }
 
 async function processUploadedNoteFile(e) {
 var file = e.target.files[0];
 if (!file) return;
-if(window.__fcvNoteFileProcessing){alert('Please wait for the current PDF preview.');return;}
+if(window.__fcvNoteFileProcessing||window.__fcvOcrRunning){alert('Please wait for the current PDF preview or OCR.');return;}
 window.__fcvNoteFileProcessing=true;
 e.target.disabled=true;
 lastUploadedPdfBuffer=null; rawUploadedNoteText=""; fullSanitizedNoteContent="";
@@ -3295,7 +3274,6 @@ var lastDot = file.name.lastIndexOf(".");
 var rawFileName = lastDot !== -1 ? file.name.slice(0, lastDot) : file.name;
 var quickTitle = rawFileName
 .replace(/[_-]+/g, " ")
-.replace(/\b(crwill|careerwill|pw|allen|rwa|pdf|[0-9]{4,})\b/gi, "")
 .replace(/\s{2,}/g, " ")
 .trim();
 
@@ -3345,7 +3323,7 @@ totalPages = (pdf && pdf.numPages) ? pdf.numPages : 1;
 lastLoadedPdfDoc = pdf;
 lastLoadedPdfTotalPages = totalPages;
 
-var previewPageCount=Math.min(totalPages,8);
+var previewPageCount=Math.min(totalPages,20);
 for (var i = 1; i <= previewPageCount; i++) {
 var currentPct = 22 + Math.round((i / previewPageCount) * 66);
 updateNoteUploadProgressUI(
@@ -3356,9 +3334,9 @@ st.innerText = "⏳ Scanning PDF Page " + i + "/" + totalPages + " (" + currentP
 
 try {
 if (pdf) {
-var page = await withPageTimeout(pdf.getPage(i), 350);
+var page = await withPageTimeout(pdf.getPage(i), 1500);
 if (page) {
-var content = await withPageTimeout(page.getTextContent(), 350);
+var content = await withPageTimeout(page.getTextContent(), 1500);
 if (content && content.items) {
 var pageLines = [];
 for (var j = 0; j < content.items.length; j++) {
@@ -4088,6 +4066,7 @@ document.getElementById("uploadNotesModal").style.display = "flex";
 }
 
 function closeUploadNotesModal() {
+if(window.__fcvOcrRunning){alert("Please wait for OCR to finish before closing.");return;}
 document.getElementById("uploadNotesModal").style.display = "none";
 }
 
@@ -4104,7 +4083,7 @@ async function saveCustomNote(e) {
 e.preventDefault();
 var form=e.currentTarget||e.target;
 if(window.__fcvNotePublishLock){alert("Note publish ho raha hai. Kripya wait karein.");return;}
-if(window.__fcvNoteFileProcessing){alert("PDF abhi process ho rahi hai. 100% progress aane ke baad Publish dabayein.");return;}
+if(window.__fcvNoteFileProcessing||window.__fcvOcrRunning){alert("PDF abhi process ho rahi hai. 100% progress aane ke baad Publish dabayein.");return;}
 window.__fcvNotePublishLock=true;
 var submitBtn=form&&form.querySelector?form.querySelector('button[type="submit"]'):null;
 var originalButton=submitBtn?submitBtn.innerHTML:"☁️ Publish Clean Note & Start Earning";
@@ -4292,6 +4271,7 @@ priceBadgeHTML +
 '</div>' +
 '<h3 class="text-base sm:text-lg font-black text-slate-900 mb-2">' + (canonicalNoteLink ? '<a class="hover:text-indigo-700 hover:underline" href="' + canonicalNoteLink + '">' + escapeHtml(item.title) + '</a>' : escapeHtml(item.title)) + '</h3>' +
 '<p class="text-xs sm:text-sm text-slate-600 leading-relaxed mb-3">' + escapeHtml(snippet) + '</p>' +
+(canonicalNoteLink ? '<div class="flex flex-wrap gap-2 mb-3"><a class="rounded-lg border border-indigo-200 px-3 py-2 text-xs font-bold text-indigo-700" href="' + canonicalNoteLink + '">Public PDF page</a>' + (isOwner ? '<button type="button" class="custom-share-btn rounded-lg bg-indigo-50 border border-indigo-200 text-indigo-700 text-xs font-extrabold px-3 py-2"><i class="fa-solid fa-share-nodes"></i> Share</button>' : '') + '</div>' : '') +
 '</div>' +
 '<div>' +
 '<div class="flex flex-wrap justify-between items-center text-xs text-slate-500 font-semibold mb-4 gap-2">' +
@@ -4306,6 +4286,8 @@ ownerManageBtnsHTML +
 '</div>' +
 '</div>';
 
+var shareBtn = card.querySelector(".custom-share-btn");
+if (shareBtn) shareBtn.onclick = function(){ shareCreatorNote(encodeURIComponent(String(item.id))); };
 var reportBtn = card.querySelector(".custom-report-btn");
 if(reportBtn) reportBtn.onclick = function(){ reportStudyNote(item.id,item.title); };
 var btn = card.querySelector(".custom-open-btn");
