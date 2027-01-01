@@ -1252,8 +1252,21 @@ Ignore the top and bottom 7% of each page during OCR (may omit content near page
 </div>
 </div>
 <p class="text-[10px] text-emerald-700 font-bold mb-1">Check extracted text for errors. Describe the actual PDF in your own words; public descriptions may appear in search results.</p>
-<div class="flex flex-wrap items-center gap-2 mb-2 text-xs"><label for="ocrStartPage" class="font-semibold">OCR start page</label><input id="ocrStartPage" type="number" min="1" value="1" class="w-20 border rounded-lg p-1.5"><span class="text-slate-500">Scans up to 5 pages in the selected language. Review before publishing.</span></div>
-<textarea id="upNoteDesc" rows="6" required placeholder="Cleaned text & OCR lines from your PDF will appear here automatically, or you can paste/edit your study notes directly..." class="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs leading-relaxed"></textarea>
+<div class="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-2 text-xs">
+<label class="font-semibold col-span-2">OCR language
+<select id="ocrLanguage" class="w-full border rounded-lg p-2 bg-white"><option value="auto">Auto — Hindi + English</option><option value="hindi">Hindi + English (Hindi first)</option><option value="english">English only</option></select></label>
+<label class="font-semibold">Start page<input id="ocrStartPage" type="number" min="1" value="1" class="w-full border rounded-lg p-2"></label>
+<label class="font-semibold">Pages per scan<input id="ocrPageCount" type="number" min="1" max="5" value="3" class="w-full border rounded-lg p-2"></label>
+</div>
+<label class="flex items-center gap-2 text-xs mb-2"><input type="checkbox" id="ocrHighContrast" checked> Enhance faint ink and scanned text</label>
+<p class="text-xs text-slate-500 mb-2">For handwritten Hindi, try starting after the cover page. OCR may misread handwriting; check the draft against your PDF. Scanning runs on your device.</p>
+<div id="ocrReviewPanel" class="hidden border border-indigo-200 bg-indigo-50 rounded-xl p-3 mb-3">
+<label for="ocrDraft" class="font-bold text-xs text-indigo-900">OCR draft — not published</label>
+<p id="ocrReviewStatus" role="status" class="text-xs text-slate-700 my-2"></p>
+<textarea id="ocrDraft" rows="6" class="w-full border border-slate-300 rounded-lg p-2 text-sm" placeholder="Review and correct the extracted text"></textarea>
+<button type="button" onclick="applyReviewedOcrText()" class="mt-2 bg-indigo-600 text-white font-bold text-xs rounded-lg px-3 py-2">Use reviewed text as description</button>
+</div>
+<textarea id="upNoteDesc" rows="6" required placeholder="Write an accurate description or use reviewed OCR text..." class="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs leading-relaxed"></textarea>
 </div>
 
 <div>
@@ -3186,75 +3199,167 @@ var lastLoadedPdfDoc = null;
 var lastLoadedPdfTotalPages = 1;
 
 
-async function extractTextViaTesseractOCR(pdfDoc, maxPages, cropWatermark, onOcrProgress, startPage, language) {
-if (!window.Tesseract || !pdfDoc) return "";
-var worker = await Tesseract.createWorker(language || "eng");
-var ocrResults = [];
-var canvas = document.createElement("canvas");
-var first = Math.max(1, Math.min(pdfDoc.numPages, Number(startPage) || 1));
-var count = Math.min(maxPages, pdfDoc.numPages - first + 1);
-try {
-for (var idx=0; idx<count; idx++) {
-var pageNum=first+idx, page=null;
-try {
-if (onOcrProgress) onOcrProgress(idx, count, pageNum);
-page = await pdfDoc.getPage(pageNum);
-var base = page.getViewport({scale:1});
-var viewport = page.getViewport({scale:Math.min(2,1800/Math.max(base.width,base.height))});
-canvas.width=Math.ceil(viewport.width); canvas.height=Math.ceil(viewport.height);
-var context=canvas.getContext("2d");
-context.fillStyle="#fff";context.fillRect(0,0,canvas.width,canvas.height);
-await page.render({canvasContext:context,viewport:viewport}).promise;
-var timeoutId;
-var res;
-try {
-res=await Promise.race([worker.recognize(canvas),new Promise(function(_,reject){timeoutId=setTimeout(function(){reject(new Error("OCR page timed out"));},45000);})]);
-} finally {clearTimeout(timeoutId);}
-var words=res && res.data && String(res.data.text || "").trim();
-if (words && words.length>20 && Number(res.data.confidence)>=35) ocrResults.push(words);
-if (onOcrProgress) onOcrProgress(idx+1,count,pageNum);
-} catch (err) { console.warn("OCR page unavailable",pageNum); if(err && err.message === "OCR page timed out") break; }
-finally { if(page && page.cleanup) page.cleanup(); }
+function hasHindiTitle(text) {
+return /[\u0900-\u097f]|\bhindi\b|\bdevanagari\b/i.test(String(text || ""));
 }
-} finally { canvas.width=0;canvas.height=0;await worker.terminate(); }
-return ocrResults.join("\n\n");
+function chooseOcrLanguage(mode) {
+return mode === "english" ? "eng" : ["hin","eng"];
+}
+function resetOcrReview(resetSettings) {
+var panel=document.getElementById("ocrReviewPanel"), draft=document.getElementById("ocrDraft"), status=document.getElementById("ocrReviewStatus");
+if(panel) panel.classList.add("hidden");
+if(draft) draft.value="";
+if(status) status.textContent="";
+if(resetSettings) {
+document.getElementById("ocrLanguage").value="auto";
+document.getElementById("ocrStartPage").value=1;
+document.getElementById("ocrPageCount").value=3;
+document.getElementById("ocrHighContrast").checked=true;
+}
+}
+function applyReviewedOcrText() {
+if(window.__fcvOcrRunning||window.__fcvNoteFileProcessing) return;
+var value=document.getElementById("ocrDraft").value.trim();
+if(!value) { alert("Correct the OCR draft or enter your own description first.");return; }
+var desc=document.getElementById("upNoteDesc");
+if(desc.value.trim() && desc.value.trim()!==value && !confirm("Replace your existing public description with this reviewed draft?")) return;
+rawUploadedNoteText=value;
+fullSanitizedNoteContent=value;
+desc.value=value;
+document.getElementById("ocrReviewStatus").textContent="Reviewed text copied to the description. Check it again before publishing.";
+}
+function ocrTextLooksUsable(value, requireHindi) {
+var text=String(value||"").trim();
+var letters=text.match(/[\p{L}\p{M}\p{N}]/gu)||[];
+var visible=text.replace(/\s/g,"").length;
+var hindi=text.match(/[\u0900-\u097f]/g)||[];
+return letters.length>=15 && letters.length/Math.max(1,visible)>=0.65 &&
+!isGarbledLegacyFontText(text) && (!requireHindi || hindi.length>=8);
+}
+function ocrRenderScale(width,height) {
+return Math.min(3.2,2500/Math.max(width,height),Math.sqrt(4500000/(width*height)));
+}
+function enhanceOcrCanvas(context,width,height) {
+var image=context.getImageData(0,0,width,height), data=image.data;
+var hist=new Uint32Array(256);
+for(var i=0;i<data.length;i+=4) {
+ // Darkest channel preserves faint blue pen strokes; never crop the original page.
+ var gray=Math.min(data[i],data[i+1],data[i+2]);
+ data[i]=data[i+1]=data[i+2]=gray;hist[gray]++;
+}
+var total=width*height, low=0, high=255, sum=0;
+while(low<255 && (sum+=hist[low])<total*0.01) low++;
+sum=0;while(high>0 && (sum+=hist[high])<total*0.05) high--;
+if(high-low<40){low=0;high=255;}
+for(var j=0;j<data.length;j+=4){
+var adjusted=Math.round(255*Math.max(0,Math.min(1,(data[j]-low)/(high-low))));
+data[j]=data[j+1]=data[j+2]=adjusted;
+}
+context.putImageData(image,0,0);
+}
+async function ocrWithTimeout(promise,ms,message) {
+var timer;
+try{return await Promise.race([promise,new Promise(function(_,reject){timer=setTimeout(function(){reject(new Error(message));},ms);})]);}
+finally{clearTimeout(timer);}
+}
+async function extractTextViaTesseractOCR(pdfDoc, maxPages, onOcrProgress, startPage, language, enhance, expectHindi) {
+if (!window.Tesseract || !pdfDoc) throw new Error("OCR engine unavailable");
+var worker, abandoned=false, canvas;
+var creation=Tesseract.createWorker(language,1,{logger:function(info){
+if(info.status==="recognizing text" && onOcrProgress) onOcrProgress(null,null,null,info.progress);
+}});
+creation.then(function(w){if(abandoned) Promise.resolve(w.terminate()).catch(function(){});},function(){});
+var result={pages:[], failed:[], text:"", lowConfidence:0, requested:0};
+try {
+worker=await ocrWithTimeout(creation,90000,"OCR language download timed out");
+canvas=document.createElement("canvas");
+await ocrWithTimeout(worker.setParameters({tessedit_pageseg_mode:"3",user_defined_dpi:"300"}),10000,"OCR setup timed out");
+var first=Math.max(1,Math.min(pdfDoc.numPages,Math.floor(Number(startPage)||1)));
+var count=Math.min(5,Math.max(1,Math.floor(Number(maxPages)||1)),pdfDoc.numPages-first+1);
+result.requested=count;
+for(var idx=0;idx<count;idx++){
+var pageNum=first+idx,page=null,renderTask=null;
+try{
+if(onOcrProgress) onOcrProgress(idx,count,pageNum);
+page=await ocrWithTimeout(pdfDoc.getPage(pageNum),15000,"OCR page load timed out");
+var base=page.getViewport({scale:1});
+var viewport=page.getViewport({scale:ocrRenderScale(base.width,base.height)});
+canvas.width=Math.ceil(viewport.width);canvas.height=Math.ceil(viewport.height);
+var context=canvas.getContext("2d",{willReadFrequently:!!enhance});
+context.fillStyle="#fff";context.fillRect(0,0,canvas.width,canvas.height);
+renderTask=page.render({canvasContext:context,viewport:viewport});
+await ocrWithTimeout(renderTask.promise,30000,"OCR rendering timed out");
+if(enhance) enhanceOcrCanvas(context,canvas.width,canvas.height);
+var res=await ocrWithTimeout(worker.recognize(canvas),75000,"OCR page timed out");
+var words=String(res && res.data && res.data.text || "").trim();
+var confidence=Number(res && res.data && res.data.confidence)||0;
+if(ocrTextLooksUsable(words,false)){
+var uncertain=confidence<65 || (expectHindi && !ocrTextLooksUsable(words,true));
+result.pages.push({page:pageNum,text:words,confidence:confidence,uncertain:uncertain});
+if(uncertain) result.lowConfidence++;
+}else result.failed.push(pageNum);
+if(onOcrProgress) onOcrProgress(idx+1,count,pageNum);
+}catch(err){
+result.failed.push(pageNum);
+if(renderTask && err.message==="OCR rendering timed out") renderTask.cancel();
+if(err.message==="OCR page timed out") {for(var remaining=idx+1;remaining<count;remaining++)result.failed.push(first+remaining);break;}
+}finally{if(page && page.cleanup) page.cleanup();}
+}
+result.text=result.pages.map(function(p){return p.text;}).join("\n\n");
+return result;
+}finally{
+abandoned=true;
+if(canvas){canvas.width=0;canvas.height=0;}
+if(worker){try{await ocrWithTimeout(worker.terminate(),5000,"OCR cleanup timed out");}catch(e){}}
+}
 }
 async function runDeepOcrOnUploadedPdf(btn) {
-if (window.__fcvOcrRunning || window.__fcvNoteFileProcessing) return;
-if (!lastLoadedPdfDoc) {
-alert("Please select a PDF file in Step 1 first!");
-return;
-}
-var st = document.getElementById("pdfSanitizeStatus");
-if (st) st.classList.remove("hidden");
-var shouldCrop = false; // OCR keeps original attribution and page edges.
-
+if(window.__fcvOcrRunning||window.__fcvNoteFileProcessing)return;
+if(!lastLoadedPdfDoc){alert("Please select a PDF file in Step 1 first!");return;}
+var st=document.getElementById("pdfSanitizeStatus");
+var draft=document.getElementById("ocrDraft"), status=document.getElementById("ocrReviewStatus");
+if(draft.value.trim()&&!confirm("Replace the previous OCR draft? Your public description will not change.")) return;
+resetOcrReview(false);
+if(st) st.classList.remove("hidden");
+document.getElementById("ocrReviewPanel").classList.remove("hidden");
 window.__fcvOcrRunning=true;
-if (btn) btn.disabled = true;
-var origHtml = btn ? btn.innerHTML : "";
-if (btn) btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1"></i> Running OCR...';
-
-try {
-var maxP = Math.min(lastLoadedPdfTotalPages || 5, 5);
-var start = Math.max(1,parseInt(document.getElementById("ocrStartPage").value,10)||1);
-var selected = document.getElementById("upNoteLang").value;
-var ocrLanguage = selected === "english" ? "eng" : ["hin","eng"];
-var ocrText = await extractTextViaTesseractOCR(lastLoadedPdfDoc, maxP, shouldCrop, function(doneIdx, totalToScan, pageNo) {
-var pct = Math.round((doneIdx / totalToScan) * 95);
-updateNoteUploadProgressUI(pct, '<i class="fa-solid fa-eye fa-spin mr-1 text-indigo-600"></i> AI OCR Reading Scanned Page ' + pageNo + ' (' + pct + '%)...');
-if (st) st.innerText = "⏳ Running AI Image OCR on Page " + pageNo + " (" + pct + "%)...";
-},start,ocrLanguage);
-
-if (ocrText && ocrText.trim().length > 10) {
-var currentText=document.getElementById("upNoteDesc").value.trim();
-rawUploadedNoteText = (currentText ? currentText + "\n\n" : "") + (currentText.includes(ocrText) ? "" : ocrText);
-reRunSanitizerPreview();
-updateNoteUploadProgressUI(100, '<i class="fa-solid fa-circle-check mr-1 text-emerald-600"></i> OCR text extracted — review and correct it before publishing.');
-} else {
-updateNoteUploadProgressUI(100, "OCR could not extract readable text. Enter an accurate description of the original PDF.");
-if (st) st.innerText = "OCR unavailable — write a description of the actual PDF.";
+var fileInput=document.querySelector("#uploadNotesModal input[type=file]");
+if(fileInput) fileInput.disabled=true;
+if(btn)btn.disabled=true;
+var origHtml=btn?btn.innerHTML:"";
+if(btn)btn.innerHTML="Running OCR...";
+try{
+var start=Math.max(1,Math.min(lastLoadedPdfDoc.numPages,parseInt(document.getElementById("ocrStartPage").value,10)||1));
+document.getElementById("ocrStartPage").value=start;
+var count=Math.min(5,Math.max(1,parseInt(document.getElementById("ocrPageCount").value,10)||1));
+document.getElementById("ocrPageCount").value=count;
+var mode=document.getElementById("ocrLanguage").value;
+var expectHindi=mode==="hindi" || (mode==="auto" && (document.getElementById("upNoteLang").value==="hindi"||hasHindiTitle(document.getElementById("upNoteTitle").value)));
+status.textContent="Loading OCR language models. The first scan may take longer.";
+updateNoteUploadProgressUI(1,"Loading OCR language models...");
+var current=0,total=1,pageNo=start;
+var result=await extractTextViaTesseractOCR(lastLoadedPdfDoc,count,function(done,of,page,progress){
+if(done!==null){current=done;total=of;pageNo=page;}
+var pct=Math.min(98,Math.round((current+(progress||0))/total*98));
+var message="Scanning page "+pageNo+" ("+pct+"%)...";
+updateNoteUploadProgressUI(pct,message);
+status.textContent=message;
+},start,chooseOcrLanguage(mode),document.getElementById("ocrHighContrast").checked,expectHindi);
+draft.value=result.text;
+var details=result.pages.map(function(p){return "Page "+p.page+": "+Math.round(p.confidence)+"% engine confidence"+(p.uncertain?" (needs extra review)":"");}).join("; ");
+var warning=result.failed.length?" Could not read page(s) "+result.failed.join(", ")+".":"";
+status.textContent=result.text ? "Draft only. "+details+"."+warning+" Compare with the original; the confidence score does not guarantee accuracy." : "OCR could not extract readable text."+warning+" Try Hindi + English, a different start page or turn contrast off. You can write an accurate description instead.";
+updateNoteUploadProgressUI(100,result.text?"OCR draft ready for review. Public description unchanged.":"OCR could not extract readable text. Public description unchanged.");
+if(st) st.innerText=status.textContent;
+}catch(e){
+status.textContent="OCR could not finish. Check your connection, or scan fewer pages at once. Your description is unchanged.";
+updateNoteUploadProgressUI(100,"OCR did not finish — retry when ready.");
+if(st)st.innerText=status.textContent;
+}finally{
+window.__fcvOcrRunning=false;
+if(fileInput)fileInput.disabled=false;
+if(btn){btn.disabled=false;btn.innerHTML=origHtml;}
 }
-} catch (e) { if (st) st.innerText="OCR unavailable. Check connectivity or add an accurate description."; } finally { window.__fcvOcrRunning=false; if (btn) {btn.disabled=false;btn.innerHTML=origHtml;} }
 }
 
 async function processUploadedNoteFile(e) {
@@ -3264,6 +3369,10 @@ if(window.__fcvNoteFileProcessing||window.__fcvOcrRunning){alert('Please wait fo
 window.__fcvNoteFileProcessing=true;
 e.target.disabled=true;
 lastUploadedPdfBuffer=null; rawUploadedNoteText=""; fullSanitizedNoteContent="";
+if(lastLoadedPdfDoc && lastLoadedPdfDoc.destroy) Promise.resolve(lastLoadedPdfDoc.destroy()).catch(function(){});
+lastLoadedPdfDoc=null;lastLoadedPdfTotalPages=1;
+document.getElementById("upNoteDesc").value="";
+resetOcrReview(true);
 var st = document.getElementById("pdfSanitizeStatus");
 st.classList.remove("hidden");
 updateNoteUploadProgressUI(2, '<i class="fa-solid fa-spinner fa-spin mr-1 text-indigo-600"></i> Starting File Upload (2%)...');
@@ -3280,6 +3389,7 @@ var quickTitle = rawFileName
 var titleIn = document.getElementById("upNoteTitle");
 if (titleIn) {
 titleIn.value = quickTitle || "Complete Exam Study Notes";
+if(hasHindiTitle(quickTitle)) document.getElementById("upNoteLang").value="hindi";
 }
 var badgeIn = document.getElementById("upNoteBadge");
 if (badgeIn && !badgeIn.value) {
@@ -3318,7 +3428,7 @@ setTimeout(function() { resolve(null); }, ms);
 ]);
 }
 
-var pdf = await withPageTimeout(pdfjsLib.getDocument({ data: new Uint8Array(clonePdfArrayBuffer(buf)), disableFontFace: true }).promise, 6000);
+var pdf = await withPageTimeout(pdfjsLib.getDocument({ data: new Uint8Array(clonePdfArrayBuffer(buf)), disableFontFace: false }).promise, 15000);
 totalPages = (pdf && pdf.numPages) ? pdf.numPages : 1;
 lastLoadedPdfDoc = pdf;
 lastLoadedPdfTotalPages = totalPages;
@@ -3378,7 +3488,7 @@ var extractedWords = combinedText ? combinedText.split(/\s+/).filter(Boolean).le
 
 // IF SCANNED / IMAGE PDF OR GARBLED KRUTIDEV HINDI FONT DETECTED
 var isGarbledFont = isGarbledLegacyFontText(combinedText);
-if (ext === "pdf" && (extractedWords < 80 || isGarbledFont)) {
+if (ext === "pdf" && (extractedWords < 80 || isGarbledFont || !ocrTextLooksUsable(combinedText,hasHindiTitle(quickTitle)))) {
 combinedText = "";
 updateNoteUploadProgressUI(95, '<i class="fa-solid fa-wand-magic-sparkles fa-spin mr-1 text-indigo-600"></i> Scanned PDF detected — checking text (95%)...');
 st.innerText = "📸 Scanned Handwritten PDF (" + totalPages + " Pages) Detected. Add an accurate description or use OCR.";
@@ -4050,6 +4160,8 @@ lastUploadedPdfBuffer = null;
 rawUploadedNoteText = "";
 fullSanitizedNoteContent = "";
 lastLoadedPdfDoc = null;
+document.getElementById("upNoteDesc").value="";
+resetOcrReview(true);
 var progWrap = document.getElementById("pdfUploadProgressWrap");
 if (progWrap) progWrap.classList.add("hidden");
 var st = document.getElementById("pdfSanitizeStatus");
