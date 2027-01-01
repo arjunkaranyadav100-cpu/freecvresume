@@ -1247,8 +1247,9 @@ Ignore the top and bottom 7% of each page during OCR (may omit content near page
 <label class="block font-bold text-slate-700">PDF text or accurate description *</label>
 <div class="flex flex-wrap gap-1.5">
 <button type="button" onclick="runDeepOcrOnUploadedPdf(this)" class="bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-extrabold px-2.5 py-1 rounded-lg shadow-xs cursor-pointer flex items-center gap-1">
-<i class="fa-solid fa-camera-rotate"></i> Run Image OCR
+<i class="fa-solid fa-camera-rotate"></i> Run Image OCR (Local)
 </button>
+<button type="button" id="cloudOcrButton" disabled onclick="runDeepOcrOnUploadedPdf(this,'cloud')" class="bg-violet-700 hover:bg-violet-800 disabled:opacity-50 text-white text-[11px] font-extrabold px-2.5 py-1 rounded-lg shadow-xs cursor-pointer">Advanced OCR (Google)</button>
 </div>
 </div>
 <p class="text-[10px] text-emerald-700 font-bold mb-1">Check extracted text for errors. Describe the actual PDF in your own words; public descriptions may appear in search results.</p>
@@ -1259,7 +1260,9 @@ Ignore the top and bottom 7% of each page during OCR (may omit content near page
 <label class="font-semibold">Pages per scan<input id="ocrPageCount" type="number" min="1" max="5" value="3" class="w-full border rounded-lg p-2"></label>
 </div>
 <label class="flex items-center gap-2 text-xs mb-2"><input type="checkbox" id="ocrHighContrast" checked> Enhance faint ink and scanned text</label>
-<p class="text-xs text-slate-500 mb-2">For handwritten Hindi, try starting after the cover page. OCR may misread handwriting; check the draft against your PDF. Scanning runs on your device.</p>
+<p class="text-xs text-slate-500 mb-2">For handwritten Hindi, try starting after the cover page. OCR may misread handwriting; check the draft against your PDF. Local OCR runs on your device. Advanced OCR sends only the selected page images to Google Cloud Vision after your consent; review the results before publishing.</p>
+<p id="cloudOcrAvailability" role="status" class="text-xs text-slate-600 mb-2">Checking advanced OCR availability…</p>
+<label class="flex items-center gap-2 text-xs mb-2"><input type="checkbox" id="ocrAppendDraft"> Append new pages to the existing OCR draft</label>
 <div id="ocrReviewPanel" class="hidden border border-indigo-200 bg-indigo-50 rounded-xl p-3 mb-3">
 <label for="ocrDraft" class="font-bold text-xs text-indigo-900">OCR draft — not published</label>
 <p id="ocrReviewStatus" role="status" class="text-xs text-slate-700 my-2"></p>
@@ -3215,6 +3218,7 @@ document.getElementById("ocrLanguage").value="auto";
 document.getElementById("ocrStartPage").value=1;
 document.getElementById("ocrPageCount").value=3;
 document.getElementById("ocrHighContrast").checked=true;
+document.getElementById("ocrAppendDraft").checked=false;
 }
 }
 function applyReviewedOcrText() {
@@ -3313,12 +3317,74 @@ if(canvas){canvas.width=0;canvas.height=0;}
 if(worker){try{await ocrWithTimeout(worker.terminate(),5000,"OCR cleanup timed out");}catch(e){}}
 }
 }
-async function runDeepOcrOnUploadedPdf(btn) {
+async function refreshCloudOcrStatus(){
+var button=document.getElementById("cloudOcrButton"), status=document.getElementById("cloudOcrAvailability");
+if(!button||!status)return;
+button.disabled=true;
+try{
+var response=await fetch("/api/ocr",{cache:"no-store",signal:AbortSignal.timeout(8000)});
+var info=await response.json();
+button.disabled=!(response.ok&&info.available===true);
+status.textContent=button.disabled?"Advanced OCR awaits administrator setup. Local OCR is available.":"Advanced OCR available: up to 30 pages per account/month, subject to site quota. Results require review.";
+}catch(e){status.textContent="Advanced OCR availability could not be checked; use local OCR.";}
+}
+async function extractTextViaCloudVision(pdfDoc,maxPages,onProgress,startPage,language){
+if(!sbClient)throw new Error("Sign in before using advanced OCR.");
+var auth=await sbClient.auth.getSession();
+var token=auth&&auth.data&&auth.data.session&&auth.data.session.access_token;
+if(!token)throw new Error("Sign in before using advanced OCR.");
+var first=Math.max(1,Math.min(pdfDoc.numPages,Number(startPage)||1));
+var count=Math.min(5,Math.max(1,Number(maxPages)||1),pdfDoc.numPages-first+1);
+var result={pages:[],failed:[],text:"",lowConfidence:0,requested:count,error:""};
+var canvas=document.createElement("canvas");
+try{
+for(var idx=0;idx<count;idx++){
+var pageNo=first+idx,page=null,renderTask=null;
+try{
+if(onProgress)onProgress(idx,count,pageNo);
+page=await ocrWithTimeout(pdfDoc.getPage(pageNo),15000,"Page load timed out");
+var base=page.getViewport({scale:1}), viewport=page.getViewport({scale:ocrRenderScale(base.width,base.height)});
+canvas.width=Math.ceil(viewport.width);canvas.height=Math.ceil(viewport.height);
+var context=canvas.getContext("2d");context.fillStyle="#fff";context.fillRect(0,0,canvas.width,canvas.height);
+renderTask=page.render({canvasContext:context,viewport:viewport});
+await ocrWithTimeout(renderTask.promise,30000,"Page render timed out");
+// Preserve color and full page; JPEG keeps each request within server body limits.
+var image=canvas.toDataURL("image/jpeg",0.9).split(",")[1];
+if(image.length>2796204)image=canvas.toDataURL("image/jpeg",0.72).split(",")[1];
+if(image.length>2796204)image=canvas.toDataURL("image/jpeg",0.50).split(",")[1];
+if(!image||image.length>2796204){result.failed.push(pageNo);continue;}
+var response=await fetch("/api/ocr",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+token},body:JSON.stringify({image:image,language:language,consent:true}),signal:AbortSignal.timeout(40000)});
+var data=await response.json();
+if(!response.ok){
+result.error=data.code==="OCR_LIMIT"?"Monthly advanced OCR limit reached.":response.status===401?"Sign in with a verified email first.":"Advanced OCR unavailable. Use local OCR or try later.";
+for(var remaining=idx;remaining<count;remaining++)result.failed.push(first+remaining);
+break;
+}
+var words=String(data.text||"").trim(), score=typeof data.confidence==="number"?data.confidence:null;
+if(ocrTextLooksUsable(words,false)){
+result.pages.push({page:pageNo,text:words,confidence:score,uncertain:score===null||score<65});
+}else result.failed.push(pageNo);
+if(onProgress)onProgress(idx+1,count,pageNo);
+}catch(e){
+if(renderTask&&e.message==="Page render timed out")renderTask.cancel();
+result.failed.push(pageNo);
+for(var remaining=idx+1;remaining<count;remaining++)result.failed.push(first+remaining);
+result.error="Advanced OCR stopped before completing. Retry remaining pages or use local OCR.";
+break;
+}finally{if(page&&page.cleanup)page.cleanup();}
+}
+result.text=result.pages.map(function(page){return page.text;}).join("\n\n");
+return result;
+}finally{canvas.width=0;canvas.height=0;}
+}
+async function runDeepOcrOnUploadedPdf(btn,engine) {
 if(window.__fcvOcrRunning||window.__fcvNoteFileProcessing)return;
 if(!lastLoadedPdfDoc){alert("Please select a PDF file in Step 1 first!");return;}
 var st=document.getElementById("pdfSanitizeStatus");
 var draft=document.getElementById("ocrDraft"), status=document.getElementById("ocrReviewStatus");
-if(draft.value.trim()&&!confirm("Replace the previous OCR draft? Your public description will not change.")) return;
+var previousDraft=draft.value.trim(), append=document.getElementById("ocrAppendDraft").checked;
+if(previousDraft&&!append&&!confirm("Replace the previous OCR draft? Your public description will not change."))return;
+if(engine==="cloud"&&!confirm("Send the selected PDF page images to Google Cloud Vision for OCR? Only selected pages are sent; monthly limits apply."))return;
 resetOcrReview(false);
 if(st) st.classList.remove("hidden");
 document.getElementById("ocrReviewPanel").classList.remove("hidden");
@@ -3335,23 +3401,27 @@ var count=Math.min(5,Math.max(1,parseInt(document.getElementById("ocrPageCount")
 document.getElementById("ocrPageCount").value=count;
 var mode=document.getElementById("ocrLanguage").value;
 var expectHindi=mode==="hindi" || (mode==="auto" && (document.getElementById("upNoteLang").value==="hindi"||hasHindiTitle(document.getElementById("upNoteTitle").value)));
-status.textContent="Loading OCR language models. The first scan may take longer.";
-updateNoteUploadProgressUI(1,"Loading OCR language models...");
+status.textContent=engine==="cloud"?"Preparing advanced OCR…":"Loading OCR language models. The first scan may take longer.";
+updateNoteUploadProgressUI(1,engine==="cloud"?"Preparing advanced OCR…":"Loading OCR language models...");
 var current=0,total=1,pageNo=start;
-var result=await extractTextViaTesseractOCR(lastLoadedPdfDoc,count,function(done,of,page,progress){
+var onProgress=function(done,of,page,progress){
 if(done!==null){current=done;total=of;pageNo=page;}
 var pct=Math.min(98,Math.round((current+(progress||0))/total*98));
 var message="Scanning page "+pageNo+" ("+pct+"%)...";
 updateNoteUploadProgressUI(pct,message);
 status.textContent=message;
-},start,chooseOcrLanguage(mode),document.getElementById("ocrHighContrast").checked,expectHindi);
-draft.value=result.text;
-var details=result.pages.map(function(p){return "Page "+p.page+": "+Math.round(p.confidence)+"% engine confidence"+(p.uncertain?" (needs extra review)":"");}).join("; ");
-var warning=result.failed.length?" Could not read page(s) "+result.failed.join(", ")+".":"";
+};
+var result=engine==="cloud"
+? await extractTextViaCloudVision(lastLoadedPdfDoc,count,onProgress,start,mode)
+: await extractTextViaTesseractOCR(lastLoadedPdfDoc,count,onProgress,start,chooseOcrLanguage(mode),document.getElementById("ocrHighContrast").checked,expectHindi);
+draft.value=result.text?(append&&previousDraft?previousDraft+"\n\n"+result.text:result.text):previousDraft;
+var details=result.pages.map(function(p){return "Page "+p.page+": "+(p.confidence===null?"confidence unavailable":Math.round(p.confidence)+"% engine confidence")+(p.uncertain?" (needs extra review)":"");}).join("; ");
+var warning=(result.failed.length?" Could not read page(s) "+result.failed.join(", ")+".":"")+(result.error?" "+result.error:"");
 status.textContent=result.text ? "Draft only. "+details+"."+warning+" Compare with the original; the confidence score does not guarantee accuracy." : "OCR could not extract readable text."+warning+" Try Hindi + English, a different start page or turn contrast off. You can write an accurate description instead.";
 updateNoteUploadProgressUI(100,result.text?"OCR draft ready for review. Public description unchanged.":"OCR could not extract readable text. Public description unchanged.");
 if(st) st.innerText=status.textContent;
 }catch(e){
+draft.value=previousDraft;
 status.textContent="OCR could not finish. Check your connection, or scan fewer pages at once. Your description is unchanged.";
 updateNoteUploadProgressUI(100,"OCR did not finish — retry when ready.");
 if(st)st.innerText=status.textContent;
@@ -4175,6 +4245,7 @@ if (upName) upName.value = acc.name || "";
 if (upUpi) upUpi.value = acc.upi || "";
 }
 document.getElementById("uploadNotesModal").style.display = "flex";
+refreshCloudOcrStatus();
 }
 
 function closeUploadNotesModal() {

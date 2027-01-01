@@ -1,6 +1,7 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "rewrites": [
+    { "source": "/api/ocr", "destination": "/api/payments/create-upload?kind=ocr" },
     { "source": "/study-notes", "destination": "/api/payments/entitlement?directory=1" },
     { "source": "/note-sitemap.xml", "destination": "/api/payments/entitlement?sitemap=1" },
     { "source": "/notes/:noteId", "destination": "/api/payments/entitlement?share=:noteId" },

@@ -2,7 +2,8 @@ const { json } = require("../_lib/razorpay");
 const { maxPrivatePdfBytes } = require("../_lib/pdf-limits");
 const handlers = {
   free: require("../_lib/payment-routes/create-free-upload"),
-  paid: require("../_lib/payment-routes/create-private-upload")
+  paid: require("../_lib/payment-routes/create-private-upload"),
+  ocr: require("../_lib/cloud-ocr")
 };
 
 module.exports = function handler(req, res) {
