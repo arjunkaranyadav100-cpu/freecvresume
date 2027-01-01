@@ -188,7 +188,7 @@ async function loadMarketplaceHistory(user, mode) {
     const noteIds = Array.from(new Set((orders || []).map(row => row.note_id).filter(Boolean)));
     const [products, walletRows, verifiedAds] = await Promise.all([
       noteIds.length ? supabaseAdmin("marketplace_products?select=id,title&id=" + listParam(noteIds)) : [],
-      supabaseAdmin("creator_wallets?select=views&creator_id=eq." + encodeURIComponent(user.id) + "&limit=1"),
+      supabaseAdmin("study_notes?select=verified_views&creator_id=eq." + encodeURIComponent(user.id) + "&category=neq._chunk"),
       supabaseAdmin("rpc/creator_verified_ad_summary", {
         method: "POST", body: JSON.stringify({ p_creator_user_id: user.id })
       })
@@ -224,13 +224,13 @@ async function loadMarketplaceHistory(user, mode) {
         paid_at: order.paid_at
       };
     });
-    const wallet = Array.isArray(walletRows) && walletRows[0] || {};
+    const verifiedViews = (walletRows || []).reduce((total,row) => total + Number(row.verified_views || 0), 0);
     return {
       mode: "creator",
       wallet: {
         sales_count: salesCount,
         sales_earnings_paise: salesEarningsPaise,
-        views: Number(wallet.views || 0),
+        views: verifiedViews,
         ad_earnings_paise: Number(verifiedAds.total_paise || 0)
       },
       sales,

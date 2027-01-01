@@ -1122,7 +1122,7 @@ test("creator history endpoint returns only the signed-in creator's ledger-backe
       creator_share_paise: 700, platform_share_paise: 200, net_paise: 700, settlement_status: "pending"
     }]);
     if (String(url).includes("/marketplace_products?")) return response(200, [{ id: "custom-note-owned", title: "History notes" }]);
-    if (String(url).includes("/creator_wallets?")) return response(200, [{ views: 12, ad_earnings: 999 }]);
+    if (String(url).includes("/study_notes?select=verified_views")) return response(200, [{ verified_views: 12, views: 999 }]);
     if (String(url).includes("/rpc/creator_verified_ad_summary")) {
       assert.deepEqual(JSON.parse(options.body), { p_creator_user_id: "buyer-123" });
       return response(200, { total_paise: 5000, notes: { "custom-note-owned": 5000 } });
@@ -1136,6 +1136,7 @@ test("creator history endpoint returns only the signed-in creator's ledger-backe
   assert.equal(res.statusCode, 200);
   assert.equal(res.headers["Cache-Control"], "no-store");
   assert.equal(res.body.wallet.sales_count, 1);
+  assert.equal(res.body.wallet.views, 12);
   assert.equal(res.body.wallet.sales_earnings_paise, 700);
   assert.equal(res.body.wallet.ad_earnings_paise, 5000);
   assert.deepEqual(res.body.ad_earnings_by_note, { "custom-note-owned": 5000 });

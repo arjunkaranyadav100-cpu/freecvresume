@@ -592,7 +592,7 @@ Logout
 <span class="text-[10px] text-indigo-600 font-bold">Notes in your creator library</span>
 </div>
 <div class="bg-indigo-50 border border-indigo-100 p-3.5 rounded-2xl">
-<span class="text-[11px] font-bold text-slate-600">Total PDF Views</span>
+<span class="text-[11px] font-bold text-slate-600">Unique views across PDFs</span>
 <p id="dashTotalViews" class="text-xl sm:text-2xl font-black text-indigo-700 mt-0.5">0</p>
 <span class="text-[10px] text-slate-600">Verified AdSense share (50%): <strong id="dashAdEarnings" class="text-indigo-800">₹0.00</strong></span>
 </div>
@@ -1394,7 +1394,7 @@ Ignore the top and bottom 7% of each page during OCR (may omit content near page
 
 <div class="grid grid-cols-3 gap-3 text-center mb-4">
 <div class="bg-indigo-50 border border-indigo-100 p-3 rounded-xl">
-<span class="text-[11px] font-bold text-slate-600">Free Notes Views</span>
+<span class="text-[11px] font-bold text-slate-600">Unique free PDF views</span>
 <p id="walletTotalViews" class="text-lg sm:text-xl font-black text-indigo-700">0</p>
 <span class="text-[10px] text-slate-500">Ad Share: <strong id="walletAdEarnings">₹0.00</strong></span>
 </div>
@@ -2252,7 +2252,6 @@ if (acc2.upi) {
 try {
 var wRes = await sbClient.from("creator_wallets").select("*").eq("creator_id",acc2.id).maybeSingle();
 if (wRes && wRes.data) {
-w2.views = wRes.data.views || w2.views;
 w2.adEarnings = Number(wRes.data.ad_earnings || w2.adEarnings);
 w2.sales = wRes.data.sales || w2.sales;
 w2.salesEarnings = Number(wRes.data.sales_earnings || w2.salesEarnings);
@@ -2898,7 +2897,7 @@ serverSalesByNote.set(sale.note_id, prior);
 for (var i = 0; i < allNotes.length; i++) {
 if (isNoteOwnedByCreator(allNotes[i], acc)) {
 myNotes.push(allNotes[i]);
-var v = parseInt(allNotes[i].views || 1, 10);
+var v = parseInt(allNotes[i].verified_views || 0, 10);
 var s = parseInt(allNotes[i].sales || 0, 10);
 var p = parseFloat(allNotes[i].price || 0);
 calcViews += v;
@@ -2914,7 +2913,7 @@ calcSales += s;
 }
 
 var w = getWalletData();
-var totalViews = Math.max(w.views || 0, calcViews);
+var totalViews = calcViews;
 
 var historyLoaded = marketplaceAccountHistory.userId === acc.id && !!marketplaceAccountHistory.creator;
 var adEarn = historyLoaded ? Number(marketplaceAccountHistory.creator.wallet.ad_earnings_paise || 0) / 100 : 0;
@@ -2947,7 +2946,7 @@ listHtml = '<div class="bg-slate-50 border border-dashed border-slate-300 rounde
 } else {
 for (var j = 0; j < myNotes.length; j++) {
 var item = myNotes[j];
-var nViews = parseInt(item.views || 1, 10);
+var nViews = parseInt(item.verified_views || 0, 10);
 var noteHistory = serverSalesByNote.get(item.id);
 var nSales = historyLoaded ? noteHistory ? noteHistory.count : 0 : 0;
 var nPrice = parseFloat(item.price || 0);
@@ -3780,15 +3779,15 @@ var calcSales = 0;
 var calcSalesRev = 0;
 for (var i = 0; i < allNotes.length; i++) {
 if (isNoteOwnedByCreator(allNotes[i], acc)) {
-var v = parseInt(allNotes[i].views || 1, 10);
+var v = parseInt(allNotes[i].verified_views || 0, 10);
 var s = parseInt(allNotes[i].sales || 0, 10);
 var p = parseFloat(allNotes[i].price || 0);
-calcViews += v;
+if (p === 0) calcViews += v;
 calcSales += s;
 // Never estimate earnings from local view or sale counters.
 }
 }
-var viewsCount = Math.max(w.views || 0, calcViews);
+var viewsCount = calcViews;
 
 var historyLoaded = marketplaceAccountHistory.userId === acc.id && !!marketplaceAccountHistory.creator;
 var adEarn = historyLoaded ? Number(marketplaceAccountHistory.creator.wallet.ad_earnings_paise || 0) / 100 : 0;
@@ -4198,7 +4197,7 @@ async function syncNotesFromSupabase() {
     var rows = [];
     for (var from = 0; ; from += 100) {
       var result = await sbClient.from("study_notes")
-        .select("id,title,category,subject,language,badge,price,creator,content,url,storage_path,views,sales,rating,creator_id,moderation_status,created_at,pdf_sha256")
+        .select("id,title,category,subject,language,badge,price,creator,content,url,storage_path,verified_views,sales,rating,creator_id,moderation_status,created_at,pdf_sha256")
         .neq("category", "_chunk").order("created_at", {ascending:false}).order("id", {ascending:false}).range(from, from + 99);
       if (result.error) throw result.error;
       var page = result.data || [];
@@ -4511,9 +4510,6 @@ function openBuiltinNoteReader(noteId) {
 var note = builtinNotesData[noteId];
 if (!note) return;
 recordStudentNoteOpen(note);
-note.views = (note.views || 0) + 1;
-var vSpan = document.getElementById("views-" + noteId);
-if (vSpan) vSpan.innerText = "👁️ " + note.views + " Views";
 launchOnPageReader(note);
 }
 
@@ -4522,17 +4518,12 @@ var list = getCustomNotesList();
 var found = null;
 for (var i = 0; i < list.length; i++) {
 if (list[i].id === noteId) {
-list[i].views = (list[i].views || 1) + 1;
 found = list[i];
 break;
 }
 }
-saveCustomNotesList(list);
 if (!found) return;
 recordStudentNoteOpen(found);
-var vSpan = document.getElementById("views-" + noteId);
-if (vSpan) vSpan.innerText = "👁️ " + found.views + " Views";
-renderCreatorDashboard();
 launchOnPageReader(found);
 }
 
@@ -4552,7 +4543,7 @@ return;
 }
 try {
 var noteResult = await sbClient.from("study_notes")
-.select("id,title,creator,content,category,subject,language,badge,price,moderation_status,creator_id,storage_path,views,sales,rating")
+.select("id,title,creator,content,category,subject,language,badge,price,moderation_status,creator_id,storage_path,verified_views,sales,rating")
 .eq("id", noteId).eq("moderation_status", "approved").maybeSingle();
 var row = noteResult && noteResult.data;
 if (noteResult && noteResult.error) throw noteResult.error;
@@ -4580,7 +4571,7 @@ var verifiedNote = {
 id: row.id, title: row.title, creator: row.creator, content: row.content, category: row.category,
 subject: row.subject, language: row.language || "english", badge: row.badge, price: Number(row.price || 0),
 moderation_status: row.moderation_status, creator_id: row.creator_id, storage_path: row.storage_path,
-url: "private-storage:" + row.storage_path, views: row.views || 1, sales: row.sales || 0,
+url: "private-storage:" + row.storage_path, verified_views: row.verified_views || 0, sales: row.sales || 0,
 rating: row.rating || 4.9, purchased: false
 };
 var notes = getCustomNotesList().filter(function(item) { return item && String(item.id) !== noteId; });
@@ -4721,7 +4712,58 @@ tx.objectStore("pdfs").delete(cleanKey);
 } catch (err) {}
 }
 
-async function renderVisualCroppedPdfPages(buf, container) {
+var stopPdfView = function(){};
+function watchPdfView(note, container, requestId) {
+  if (!note || !String(note.id).startsWith("custom-note-") || navigator.webdriver || !sbClient) return;
+  var body = document.getElementById("readerScrollBody");
+  var controller = new AbortController(), signal = controller.signal;
+  var timer, elapsed = 0, last = 0, started = false;
+  function visible() {
+    if (signal.aborted || document.hidden || activeReaderRequestId !== requestId || activeReaderNote !== note) return false;
+    var bounds = body.getBoundingClientRect();
+    return Array.prototype.some.call(container.querySelectorAll("img.pdf-rendered-page"),function(img){
+      if (!img.naturalWidth) return false;
+      var r = img.getBoundingClientRect();
+      return Math.min(innerHeight,bounds.bottom,r.bottom)-Math.max(0,bounds.top,r.top)>50 && r.width>0;
+    });
+  }
+  function stop() { clearInterval(timer); controller.abort(); }
+  stopPdfView = stop;
+  async function interact(e) {
+    if (started || !e.isTrusted || !visible()) return;
+    started = true;
+    try {
+      var session = (await sbClient.auth.getSession()).data.session;
+      if (!session || signal.aborted) return stop();
+      async function submit(action,ticket) {
+        var res = await fetch("/api/payments/download?kind=view",{
+          method:"POST",signal:signal,headers:{"Content-Type":"application/json",Authorization:"Bearer "+session.access_token},
+          body:JSON.stringify({action:action,note_id:note.id,ticket:ticket})
+        });
+        if (!res.ok) throw Error();
+        return res.json();
+      }
+      var start = await submit("start");
+      if (!start.ticket || signal.aborted) return stop();
+      last = performance.now();
+      timer = setInterval(function(){
+        var now = performance.now();
+        if (visible() && last && now-last<1600) elapsed += now-last;
+        last = now;
+        if (elapsed >= 15000) {
+          clearInterval(timer);
+          submit("finish",start.ticket).catch(function(){}).finally(stop);
+        }
+      },1000);
+    } catch (_) { stop(); }
+  }
+  document.addEventListener("visibilitychange",function(){last=0;},{signal:signal});
+  ["pointerdown","touchstart","wheel","keydown"].forEach(function(type){
+    body.addEventListener(type,interact,{passive:true,signal:signal});
+  });
+}
+
+async function renderVisualCroppedPdfPages(buf, container, note, requestId) {
 try {
 var safeBuf = clonePdfArrayBuffer(buf);
 if (!window.pdfjsLib || !safeBuf || safeBuf.byteLength === 0) return;
@@ -4770,6 +4812,10 @@ finalCtx.fillRect(0, 0, fullW, cropH);
 finalCtx.drawImage(tempCanvas, 0, cropY, fullW, cropH, 0, 0, fullW, cropH);
 
 var pageImg = document.createElement("img");
+if (i === 1) pageImg.addEventListener("load",function(){
+  if (myJobId === currentRenderJobId && requestId === activeReaderRequestId && activeReaderNote === note)
+    watchPdfView(note,container,requestId);
+},{once:true});
 pageImg.src = finalCanvas.toDataURL("image/jpeg", 0.82);
 pageImg.loading = "lazy";
 pageImg.alt = "Page " + i;
@@ -4795,6 +4841,7 @@ if (pdfDoc.cleanup) pdfDoc.cleanup();
 }
 
 async function launchOnPageReader(note) {
+stopPdfView();
 var readerRequestId = ++activeReaderRequestId;
 readerZoomPercent = 100;
 updateReaderZoom();
@@ -4868,7 +4915,7 @@ if (printAreaBox) printAreaBox.classList.add("hidden");
 } else if (pdfBuf && pdfBuf.byteLength > 200) {
 canvasContainer.classList.remove("hidden");
 if (printAreaBox) printAreaBox.classList.add("hidden");
-renderVisualCroppedPdfPages(pdfBuf, canvasContainer);
+renderVisualCroppedPdfPages(pdfBuf, canvasContainer, note, readerRequestId);
 } else {
 // Do not silently replace a missing original PDF with the short OCR/SEO text.
 // Keep the reader in an explicit retry state so users know the PDF did not load.
@@ -4934,7 +4981,7 @@ dlBtn.innerHTML = '<i class="fa-solid fa-file-pdf mr-1"></i> Download Clean PDF'
 restoreReaderProgress(String(note.id));
 if (adShareTimer) clearTimeout(adShareTimer);
 var timerTxt = document.getElementById("readerAdTimerText");
-if (timerTxt) timerTxt.innerText = "📊 Views may be counted for note analytics. AdSense earnings are not paid per view; creator revenue can be calculated only from verified AdSense reports after account approval.";
+if (timerTxt) timerTxt.innerText = "📊 One view per verified account per PDF after interaction and 15 seconds of visible reading. Creator views excluded. AdSense earnings are not paid per view; creator revenue can be calculated only from verified AdSense reports after account approval.";
 }
 
 var readerZoomPercent = 100;
@@ -5102,6 +5149,7 @@ body.dataset.progressBound="1";
 body.addEventListener("scroll",function(){ updateReaderProgress(); },{passive:true});
 })();
 function closeOnPageReader() {
+stopPdfView();
 activeReaderRequestId++;
 
 currentRenderJobId++;
