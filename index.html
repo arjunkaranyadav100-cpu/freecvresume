@@ -407,7 +407,7 @@ overflow: visible !important; color: #111827 !important;
 <!-- Creator Account Login / Signup Status Bar -->
 <div id="creatorAuthBar" class="flex items-center gap-2">
 <button type="button" id="btnCreatorLoginTop" onclick="openCreatorAuthModal()" class="bg-white/10 hover:bg-white/20 border border-white/25 text-white text-xs font-extrabold px-3.5 py-1.5 rounded-xl transition cursor-pointer flex items-center gap-1.5">
-<i class="fa-solid fa-user-lock text-amber-300"></i> <span id="creatorAuthBtnText">Creator Login / Sign Up</span>
+<i class="fa-solid fa-user-lock text-amber-300"></i> <span id="creatorAuthBtnText">Login / Sign Up</span>
 </button>
 <button type="button" id="btnCreatorLogoutTop" onclick="logoutCreatorAccount()" style="display:none;" class="bg-red-500/20 hover:bg-red-500/40 border border-red-400/30 text-red-200 text-xs font-bold px-2.5 py-1.5 rounded-xl transition cursor-pointer">
 Logout
@@ -475,7 +475,7 @@ class="w-full bg-purple-600 hover:bg-purple-700 text-white font-extrabold text-x
 type="button"
 onclick="openCreatorAuthModal()"
 class="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-extrabold text-xs sm:text-sm py-3.5 px-4 rounded-xl shadow-md transition flex items-center justify-center gap-2 cursor-pointer border border-indigo-400/40">
-<span>👤</span> <span id="heroCreatorBtnLabel">Creator Login / Sign Up</span>
+<span>👤</span> <span id="heroCreatorBtnLabel">Login / Sign Up</span>
 </button>
 </div>
 
@@ -1076,22 +1076,33 @@ Complete Static GK Master Notes for SSC CGL, CHSL, MTS & Railway Exams
 
 <!-- ==================== CREATOR ACCOUNT LOGIN / SIGNUP MODAL ==================== -->
 <div id="creatorAuthModal" style="display:none;" class="fixed inset-0 bg-slate-900/80 z-50 flex items-center justify-center p-4 overflow-y-auto">
-<div class="bg-white rounded-2xl max-w-md w-full p-6 text-slate-800 relative shadow-2xl my-8">
+<div class="bg-white rounded-2xl max-w-md w-full p-6 text-slate-800 relative shadow-2xl my-8 max-h-[92vh] overflow-y-auto">
 <button type="button" onclick="closeCreatorAuthModal()" class="absolute top-4 right-4 text-slate-400 hover:text-red-500 font-bold text-lg cursor-pointer">✕</button>
 
-<span class="bg-indigo-100 text-indigo-800 text-[11px] font-black px-3 py-0.5 rounded-full">👤 Creator Account Portal</span>
-<h3 class="text-lg font-black text-slate-900 mt-1 mb-1">Creator Login / Sign Up</h3>
-<p class="text-xs text-slate-500 mb-4">Create your free Educator Account or sign in to upload notes, track verified earnings, and save your UPI ID for future payouts.</p>
+<span class="bg-indigo-100 text-indigo-800 text-[11px] font-black px-3 py-0.5 rounded-full">👤 Readers & Creators</span>
+<h3 class="text-lg font-black text-slate-900 mt-1 mb-1">Login / Sign Up</h3>
+<p class="text-xs text-slate-500 mb-4">Use one account to read, buy or publish study notes.</p>
 
+<div id="googleLoginBox" hidden>
+<button type="button" onclick="beginGoogleLogin()" class="w-full flex items-center justify-center gap-3 bg-white border border-slate-400 hover:bg-slate-50 rounded-xl py-3 text-sm font-semibold text-slate-800">
+<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24">
+<path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.76h3.57c2.09-1.92 3.27-4.75 3.27-8.09z"/>
+<path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.76c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84A11 11 0 0 0 12 23z"/>
+<path fill="#FBBC05" d="M5.84 14.11a6.6 6.6 0 0 1 0-4.22V7.05H2.18a11 11 0 0 0 0 9.9z"/>
+<path fill="#EA4335" d="M12 5.36c1.62 0 3.06.56 4.2 1.64l3.15-3.15A10.55 10.55 0 0 0 12 1a11 11 0 0 0-9.82 6.05l3.66 2.84C6.71 7.29 9.14 5.36 12 5.36z"/>
+</svg>Continue with Google</button>
+<p class="text-center text-xs text-slate-500 my-3">or continue with email</p>
+</div>
+<p role="status" id="googleLoginStatus" class="text-xs text-red-700"></p>
 <!-- Auth Mode Tabs -->
 <div class="grid grid-cols-2 gap-2 bg-slate-100 p-1 rounded-xl mb-4 text-xs font-extrabold">
 <button type="button" id="tabBtnSignup" onclick="switchAuthMode('signup')" class="py-2 rounded-lg bg-indigo-600 text-white shadow cursor-pointer">Create Account (Sign Up)</button>
-<button type="button" id="tabBtnLogin" onclick="switchAuthMode('login')" class="py-2 rounded-lg text-slate-600 cursor-pointer">Existing Creator Login</button>
+<button type="button" id="tabBtnLogin" onclick="switchAuthMode('login')" class="py-2 rounded-lg text-slate-600 cursor-pointer">Log In</button>
 </div>
 
 <form onsubmit="handleCreatorAuthSubmit(event)" class="space-y-3 text-xs">
 <div id="authNameField">
-<label class="block font-bold text-slate-700 mb-1">Full Name (Creator / Educator Name) *</label>
+<label class="block font-bold text-slate-700 mb-1">Full Name *</label>
 <input type="text" id="authCreatorName" placeholder="e.g., Rahul Sharma (IITian / Educator)" class="w-full border border-slate-300 rounded-xl px-3 py-2.5">
 </div>
 
@@ -1113,7 +1124,7 @@ Complete Static GK Master Notes for SSC CGL, CHSL, MTS & Railway Exams
 <p id="creatorAuthMsg" class="text-[11px] font-bold text-emerald-700 hidden"></p>
 
 <button type="submit" id="authSubmitBtn" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold py-3 rounded-xl shadow cursor-pointer text-xs sm:text-sm">
-🚀 Create Creator Account & Continue
+🚀 Create Account with Email
 </button>
 </form>
 </div>
@@ -2048,9 +2059,71 @@ var IS_PREVIEW_ADMIN_HOST = !["www.freecvresume.co.in","freecvresume.co.in"].inc
 var SUPABASE_URL = IS_PREVIEW_ADMIN_HOST ? "https://tfuenpqfvudwgcytkwmt.supabase.co" : "https://uwdxigjbfljrssjqvfou.supabase.co";
 var SUPABASE_ANON_KEY = IS_PREVIEW_ADMIN_HOST ? "sb_publishable_z4E9fqgdoaJK6WbM89KahA_7OCVEEog" : "sb_publishable_kKq5y_Rt1ikt7TI_PiOzeg_xtDAJzRG";
 
+var googleKey = "fcv_google_login_v1";
+var googlePending = null;
+try {
+  googlePending = JSON.parse(sessionStorage.getItem(googleKey) || "null");
+  sessionStorage.removeItem(googleKey);
+  if (!googlePending || Date.now()-googlePending.time > 600000) googlePending = null;
+} catch (_) {}
+var googleParams = new URLSearchParams(location.search);
+var googleStart = googlePending && googlePending.step === "start" && googleParams.has("google_start");
+var googleReturn = googlePending && googlePending.step === "return" &&
+  (googleParams.has("code") || googleParams.has("error") || /error=/.test(location.hash));
 var sbClient = null;
 if (window.supabase && SUPABASE_URL.indexOf("https://") === 0) {
-sbClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+  // Use the same auth storage and profile as email users. Keep email confirmation unchanged.
+  sbClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY,
+    googleStart || googleReturn ? {auth:{flowType:"pkce",detectSessionInUrl:false}} : {});
+}
+
+async function checkGoogleLogin() {
+  var box = document.getElementById("googleLoginBox");
+  if (!sbClient || !box || IS_PREVIEW_ADMIN_HOST) return;
+  try {
+    var response = await fetch(SUPABASE_URL+"/auth/v1/settings",{
+      headers:{apikey:SUPABASE_ANON_KEY},cache:"no-store"
+    });
+    var settings = response.ok && await response.json();
+    box.hidden = !(settings && settings.external && settings.external.google === true);
+  } catch (_) { box.hidden = true; }
+}
+function googleDestination(noteId, failed) {
+  var path = "/?tab=notes";
+  if (/^custom-note-[A-Za-z0-9-]{8,100}$/.test(noteId || "")) path += "&shared_note_id="+encodeURIComponent(noteId);
+  return path+(failed ? "&google_error=1" : "");
+}
+function beginGoogleLogin() {
+  try {
+    sessionStorage.setItem(googleKey,JSON.stringify({step:"start",time:Date.now(),note:googleParams.get("shared_note_id")}));
+    location.assign("/?google_start=1");
+  } catch (_) {
+    document.getElementById("googleLoginStatus").textContent="Allow browser storage or continue with email.";
+  }
+}
+async function handleGoogleLogin() {
+  var note = googlePending.note;
+  try {
+    if (!sbClient || IS_PREVIEW_ADMIN_HOST) throw Error();
+    if (googleStart) {
+      sessionStorage.setItem(googleKey, JSON.stringify({step:"return",time:Date.now(),note:note}));
+      var result = await sbClient.auth.signInWithOAuth({
+        provider:"google",options:{redirectTo:location.origin+"/",queryParams:{prompt:"select_account"},skipBrowserRedirect:true}
+      });
+      if (result.error || !result.data.url || new URL(result.data.url).origin !== SUPABASE_URL) throw Error();
+      location.replace(result.data.url);
+      return;
+    }
+    var code = googleParams.get("code");
+    history.replaceState({}, "", "/");
+    if (!code || googleParams.has("error")) throw Error();
+    var login = await sbClient.auth.exchangeCodeForSession(code);
+    if (login.error || !login.data.session) throw Error();
+    location.replace(googleDestination(note,false));
+  } catch (_) {
+    try { sessionStorage.removeItem(googleKey); } catch (_) {}
+    location.replace(googleDestination(note,true));
+  }
 }
 
 var marketplaceAccountHistory = { userId: "", loadingUserId: "", creator: null, buyer: null, error: "" };
@@ -2082,6 +2155,7 @@ return safe;
 }
 
 function openCreatorAuthModal() {
+checkGoogleLogin();
 updateCreatorAuthUI();
 document.getElementById("creatorAuthModal").style.display = "flex";
 }
@@ -2102,13 +2176,13 @@ btnLogin.className = "py-2 rounded-lg bg-indigo-600 text-white shadow cursor-poi
 btnSignup.className = "py-2 rounded-lg text-slate-600 cursor-pointer";
 nameField.style.display = "none";
 upiField.style.display = "none";
-submitBtn.innerText = "🔑 Login to Creator Account";
+submitBtn.innerText = "🔑 Log In with Email";
 } else {
 btnSignup.className = "py-2 rounded-lg bg-indigo-600 text-white shadow cursor-pointer";
 btnLogin.className = "py-2 rounded-lg text-slate-600 cursor-pointer";
 nameField.style.display = "block";
 upiField.style.display = "block";
-submitBtn.innerText = "🚀 Create Creator Account & Continue";
+submitBtn.innerText = "🚀 Create Account with Email";
 }
 }
 
@@ -2775,9 +2849,9 @@ loadMarketplaceAccountHistory();
 renderCreatorDashboard();
 if (acc.role === "admin") { loadAdminModeration(); loadAdminPayouts(); loadCopyrightReports(); }
 } else {
-if (topTxt) topTxt.innerText = "Creator Login / Sign Up";
+if (topTxt) topTxt.innerText = "Login / Sign Up";
 if (logoutBtn) logoutBtn.style.display = "none";
-if (heroLbl) heroLbl.innerText = "Creator Login / Sign Up";
+if (heroLbl) heroLbl.innerText = "Login / Sign Up";
 if (walletStatus) walletStatus.innerText = "Login / Sign Up Creator Account";
 if (walletBtnHero) walletBtnHero.style.display = "none";
 if (heroGrid) heroGrid.className = "max-w-4xl mx-auto grid grid-cols-1 sm:grid-cols-3 gap-3";
@@ -6314,6 +6388,12 @@ document.getElementById("legal-modal").classList.add("hidden");
 }
 
 window.addEventListener("DOMContentLoaded", function() {
+if (googleStart || googleReturn) { handleGoogleLogin(); return; }
+if (googleParams.has("google_error")) {
+  openCreatorAuthModal();
+  document.getElementById("googleLoginStatus").textContent="Google sign-in was cancelled or could not finish. Try again or use email.";
+  history.replaceState({}, "", googleDestination(googleParams.get("shared_note_id"),false));
+}
 var requestedTab = new URLSearchParams(window.location.search).get("tab");
 if (["resume", "notes", "typing", "resizer"].indexOf(requestedTab) !== -1) switchTab(requestedTab);
 renderTypingHistory();
