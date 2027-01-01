@@ -6,7 +6,12 @@ const vm = require("node:vm");
 const { EventEmitter } = require("node:events");
 const { afterEach, beforeEach, test } = require("node:test");
 
-const serviceRoleTestKey = "eyJhbGciOiJub25lIn0.eyJyb2xlIjoic2VydmljZV9yb2xlIn0.signature";
+// Mock only: construct an unsigned, deliberately invalid JWT for intercepted fetches.
+const serviceRoleTestKey = [
+  Buffer.from(JSON.stringify({ alg: "none", typ: "TEST-ONLY" })).toString("base64url"),
+  Buffer.from(JSON.stringify({ role: "service_role", aud: "unit-test.invalid" })).toString("base64url"),
+  "not-a-valid-signature"
+].join(".");
 
 const originalFetch = global.fetch;
 const originalEnv = {};
@@ -1093,13 +1098,13 @@ test("Preview purchase harness creates only one order per fixture before checkou
   assert.doesNotMatch(source, /orders\[1\]|Failure in the second mock payment/);
 });
 
-test("creator revenue split uses integer paise, proportional 7:2 rounding, and conserves gross", () => {
+test("creator revenue split uses integer paise, proportional 80:20 rounding, and conserves gross", () => {
   const { splitMarketplaceRevenue } = require("../api/_lib/marketplace");
-  assert.deepEqual(splitMarketplaceRevenue(900), { creator_share_paise: 700, platform_share_paise: 200 });
+  assert.deepEqual(splitMarketplaceRevenue(10000), { creator_share_paise: 8000, platform_share_paise: 2000 });
   for (const gross of [100, 101, 199, 500, 900, 999, 12345, 1000000]) {
     const split = splitMarketplaceRevenue(gross);
     assert.equal(split.creator_share_paise + split.platform_share_paise, gross);
-    assert.ok(Math.abs(split.creator_share_paise - gross * 7 / 9) <= 0.5);
+    assert.ok(Math.abs(split.creator_share_paise - gross * 4 / 5) <= 0.5);
   }
   assert.throws(() => splitMarketplaceRevenue(0), /positive safe integer/);
 });
@@ -1117,7 +1122,11 @@ test("creator history endpoint returns only the signed-in creator's ledger-backe
       creator_share_paise: 700, platform_share_paise: 200, net_paise: 700, settlement_status: "pending"
     }]);
     if (String(url).includes("/marketplace_products?")) return response(200, [{ id: "custom-note-owned", title: "History notes" }]);
-    if (String(url).includes("/creator_wallets?")) return response(200, []);
+    if (String(url).includes("/creator_wallets?")) return response(200, [{ views: 12, ad_earnings: 999 }]);
+    if (String(url).includes("/rpc/creator_verified_ad_summary")) {
+      assert.deepEqual(JSON.parse(options.body), { p_creator_user_id: "buyer-123" });
+      return response(200, { total_paise: 5000, notes: { "custom-note-owned": 5000 } });
+    }
     throw new Error("Unexpected fetch: " + url);
   };
   const handler = require("../api/payments/entitlement");
@@ -1128,6 +1137,8 @@ test("creator history endpoint returns only the signed-in creator's ledger-backe
   assert.equal(res.headers["Cache-Control"], "no-store");
   assert.equal(res.body.wallet.sales_count, 1);
   assert.equal(res.body.wallet.sales_earnings_paise, 700);
+  assert.equal(res.body.wallet.ad_earnings_paise, 5000);
+  assert.deepEqual(res.body.ad_earnings_by_note, { "custom-note-owned": 5000 });
   assert.equal(res.body.sales[0].platform_share_paise, 200);
   assert.equal(res.body.sales[0].title, "History notes");
   assert.ok(calls.filter(call => call.url.includes("/rest/v1/")).every(call => call.options.headers.apikey === serviceRoleTestKey));

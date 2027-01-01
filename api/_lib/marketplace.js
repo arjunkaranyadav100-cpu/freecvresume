@@ -112,9 +112,9 @@ function splitMarketplaceRevenue(grossPaise) {
     throw new Error("Captured gross amount must be a positive safe integer in paise.");
   }
   const gross = BigInt(grossPaise);
-  // Nearest paise, ties up: round(gross * 7 / 9). The platform receives the
+  // Nearest paise, ties up: round(gross * 4 / 5). The platform receives the
   // remainder, so the two shares always add back to the captured gross.
-  const creator = (14n * gross + 9n) / 18n;
+  const creator = (8n * gross + 5n) / 10n;
   const platform = gross - creator;
   return { creator_share_paise: Number(creator), platform_share_paise: Number(platform) };
 }

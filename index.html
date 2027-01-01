@@ -569,7 +569,7 @@ class="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-extrabold text-x
 <h3 id="dashCreatorWelcome" class="text-base sm:text-xl font-black text-slate-900">Welcome, Creator!</h3>
 <p class="text-xs text-slate-500">Manage your uploaded notes, review reading activity and check verified revenue updates from one place.</p>
 <div class="mt-3 rounded-xl border border-indigo-200 bg-indigo-50 p-3 text-[11px] leading-relaxed text-indigo-950">
-  <strong>Creator earning policy:</strong> Free-note advertising revenue is shared 50% Creator / 50% Platform only after verified AdSense reports are available. Views are analytics, not earnings. Verified paid sales are split 7/9 Creator and 2/9 Platform; gateway fees and taxes are recorded separately and do not reduce either share.
+  <strong>Creator earning policy:</strong> Free-note advertising revenue is shared 50% Creator / 50% Platform only after verified AdSense reports are available. Views are analytics, not earnings. New verified PDF sales are split 80% Creator / 20% Platform of the sale price. Gateway fees and taxes are tracked separately; platform fees reduce the platform’s net proceeds. Older orders retain their original shares.
 </div>
 </div>
 <div class="flex flex-wrap items-center gap-2">
@@ -1098,7 +1098,7 @@ Complete Static GK Master Notes for SSC CGL, CHSL, MTS & Railway Exams
 
 <span class="bg-indigo-100 text-indigo-800 text-[11px] font-black px-3 py-0.5 rounded-full">👤 Creator Account Portal</span>
 <h3 class="text-lg font-black text-slate-900 mt-1 mb-1">Creator Login / Sign Up</h3>
-<p class="text-xs text-slate-500 mb-4">Create your free Educator Account or sign in to upload notes, track live AdSense views, and withdraw earnings to your UPI ID.</p>
+<p class="text-xs text-slate-500 mb-4">Create your free Educator Account or sign in to upload notes, track verified earnings, and save your UPI ID for future payouts.</p>
 
 <!-- Auth Mode Tabs -->
 <div class="grid grid-cols-2 gap-2 bg-slate-100 p-1 rounded-xl mb-4 text-xs font-extrabold">
@@ -2911,18 +2911,18 @@ calcSales += noteSales ? noteSales.count : 0;
 calcSalesRev += noteSales ? noteSales.earningsPaise / 100 : 0;
 } else if (!marketplaceAccountHistory.userId) {
 calcSales += s;
-calcSalesRev += +(s * p * 0.85).toFixed(2);
+// Never estimate earnings from local view or sale counters.
 }
 }
 }
 
 var w = getWalletData();
 var totalViews = Math.max(w.views || 0, calcViews);
-var adEarn = 0; // AdSense earnings are not estimated per view; reconcile only from verified reports.
+
 var historyLoaded = marketplaceAccountHistory.userId === acc.id && !!marketplaceAccountHistory.creator;
-var historyAttempted = marketplaceAccountHistory.userId === acc.id || marketplaceAccountHistory.loadingUserId === acc.id;
-var totalSales = historyLoaded ? Number(marketplaceAccountHistory.creator.wallet.sales_count || 0) : historyAttempted ? 0 : Math.max(w.sales || 0, calcSales);
-var salesEarn = historyLoaded ? Number(marketplaceAccountHistory.creator.wallet.sales_earnings_paise || 0) / 100 : historyAttempted ? 0 : Math.max(w.salesEarnings || 0, +calcSalesRev.toFixed(2));
+var adEarn = historyLoaded ? Number(marketplaceAccountHistory.creator.wallet.ad_earnings_paise || 0) / 100 : 0;
+var totalSales = historyLoaded ? Number(marketplaceAccountHistory.creator.wallet.sales_count || 0) : 0;
+var salesEarn = historyLoaded ? Number(marketplaceAccountHistory.creator.wallet.sales_earnings_paise || 0) / 100 : 0;
 var grandTotal = +(adEarn + salesEarn).toFixed(2);
 
 var elPdfs = document.getElementById("dashTotalPdfs");
@@ -2954,9 +2954,9 @@ var nViews = parseInt(item.views || 1, 10);
 var noteHistory = serverSalesByNote.get(item.id);
 var nSales = historyLoaded ? noteHistory ? noteHistory.count : 0 : 0;
 var nPrice = parseFloat(item.price || 0);
-var noteAdEarn = 0; // No per-view AdSense estimate; use verified AdSense statements only.
+var noteAdEarn = historyLoaded ? Number((marketplaceAccountHistory.creator.ad_earnings_by_note || {})[item.id] || 0) / 100 : 0;
 var noteSaleEarn = historyLoaded ? noteHistory ? noteHistory.earningsPaise / 100 : 0 : 0;
-var noteTotalEarn = noteSaleEarn;
+var noteTotalEarn = noteSaleEarn + noteAdEarn;
 
 listHtml += '<div class="bg-slate-50 hover:bg-indigo-50/40 border border-slate-200 rounded-2xl p-3.5 flex flex-col sm:flex-row justify-between sm:items-center gap-3 transition">' +
 '<div class="space-y-1 min-w-0 flex-1">' +
@@ -3774,15 +3774,15 @@ var s = parseInt(allNotes[i].sales || 0, 10);
 var p = parseFloat(allNotes[i].price || 0);
 calcViews += v;
 calcSales += s;
-calcSalesRev += +(s * p * 0.85).toFixed(2);
+// Never estimate earnings from local view or sale counters.
 }
 }
 var viewsCount = Math.max(w.views || 0, calcViews);
-var adEarn = 0; // AdSense is not paid at a fixed rate per view.
+
 var historyLoaded = marketplaceAccountHistory.userId === acc.id && !!marketplaceAccountHistory.creator;
-var historyAttempted = marketplaceAccountHistory.userId === acc.id || marketplaceAccountHistory.loadingUserId === acc.id;
-var salesCount = historyLoaded ? Number(marketplaceAccountHistory.creator.wallet.sales_count || 0) : historyAttempted ? 0 : Math.max(w.sales || 0, calcSales);
-var salesEarn = historyLoaded ? Number(marketplaceAccountHistory.creator.wallet.sales_earnings_paise || 0) / 100 : historyAttempted ? 0 : Math.max(w.salesEarnings || 0, +calcSalesRev.toFixed(2));
+var adEarn = historyLoaded ? Number(marketplaceAccountHistory.creator.wallet.ad_earnings_paise || 0) / 100 : 0;
+var salesCount = historyLoaded ? Number(marketplaceAccountHistory.creator.wallet.sales_count || 0) : 0;
+var salesEarn = historyLoaded ? Number(marketplaceAccountHistory.creator.wallet.sales_earnings_paise || 0) / 100 : 0;
 var total = +(adEarn + salesEarn).toFixed(2);
 
 var hdr = document.getElementById("headerWalletBal");
