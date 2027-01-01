@@ -14,9 +14,12 @@ function shareHtml(note, price) {
   const category = String(note.category || "Study notes").replace(/[-_]+/g, " ").slice(0, 80);
   const subject = String(note.subject || "Study material").replace(/[-_]+/g, " ").slice(0, 80);
   const language = String(note.language || "As listed").slice(0, 40);
-  const description = String(note.content || "Creator-provided study material.")
-    .replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, 500) || "Creator-provided study material.";
-  const summary = description.slice(0, 180);
+  const readableText = String(note.content || "Creator-provided study material.")
+    .replace(/<[^>]*>/g, " ").replace(/\r\n/g,"\n").replace(/[\t ]+/g," ").replace(/\n{3,}/g,"\n\n").trim();
+  // Free notes expose their stored, creator-authorized text; paid notes expose only a sample.
+  const description = readableText.slice(0, price > 0 ? 500 : 12000) || "Creator-provided study material.";
+  const summary = description.replace(/\s+/g," ").slice(0, 180);
+  const htmlLanguage = /^(hi|hindi|हिंदी|हिन्दी)$/i.test(language) ? "hi" : "en";
   const cta = "/?shared_note_id=" + id;
   const priceLabel = price > 0 ? "₹" + price.toFixed(2) : "Free";
   const action = price > 0 ? "View sample and buy securely" : "Open free note";
@@ -26,7 +29,7 @@ function shareHtml(note, price) {
     url: canonical, inLanguage: language,
     ...(price > 0 ? { offers: { "@type": "Offer", price: price.toFixed(2), priceCurrency: "INR", url: canonical } } : {})
   }).replace(/</g, "\\u003c");
-  return "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">" +
+  return "<!doctype html><html lang=\"" + htmlLanguage + "\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">" +
     "<title>" + htmlEscape(title) + " | Study Notes | FreeCVResume</title>" +
     "<meta name=\"description\" content=\"" + htmlEscape(summary) + "\"><meta name=\"robots\" content=\"index,follow\">" +
     "<link rel=\"canonical\" href=\"" + canonical + "\"><meta property=\"og:type\" content=\"article\">" +
@@ -42,9 +45,9 @@ function shareHtml(note, price) {
     "@media(max-width:600px){main{margin:12px;padding:22px;border-radius:18px}.cta{display:block;text-align:center}}" +
     "</style></head><body><main><a class=\"brand\" href=\"/\">FreeCVResume</a><div class=\"tag\">" + htmlEscape(category) + "</div>" +
     "<h1>" + htmlEscape(title) + "</h1><p class=\"meta\">By " + htmlEscape(creator) + " · " + htmlEscape(subject) + " · " + htmlEscape(language) + "</p>" +
-    "<p class=\"description\">" + htmlEscape(description) + "</p><p class=\"price\">" + htmlEscape(priceLabel) + "</p>" +
-    "<a class=\"cta\" href=\"" + cta + "\">" + htmlEscape(action) + "</a>" +
-    "<p class=\"notice\">Paid PDFs remain protected. A purchase is verified by the payment server and the private file is delivered only after buyer entitlement is confirmed.</p>" +
+    "<p class=\"price\">" + htmlEscape(priceLabel) + "</p><a class=\"cta\" href=\"" + cta + "\">" + htmlEscape(action) + "</a>" +
+    "<article aria-label=\"" + (price > 0 ? "Public sample" : "Extracted study note text") + "\"><h2>" + (price > 0 ? "Sample preview" : "Study note — available text") + "</h2><p class=\"description\">" + htmlEscape(description) + "</p></article>" +
+    "<p class=\"notice\">" + (price > 0 ? "Paid PDFs remain protected. A purchase is verified by the payment server and the private file is delivered only after buyer entitlement is confirmed." : "This is the text available from the creator’s free note. Open the original PDF to view all pages, diagrams and scanned material.") + "</p>" +
     "<footer><a href=\"/about.html\">About</a><a href=\"/privacy-policy.html\">Privacy</a><a href=\"/terms.html\">Terms</a><a href=\"/contact.html\">Contact</a></footer>" +
     "</main></body></html>";
 }

@@ -226,3 +226,26 @@ test("share page and creator action do not enable ad scripts before policy readi
   }
   assert.match(fs.readFileSync(path.join(root, "robots.txt"), "utf8"), /https:\/\/www\.freecvresume\.co\.in\/note-sitemap\.xml/);
 });
+
+test("free note public page includes available text beyond 500 characters, with HTML escaping", async()=>{
+  const freeNote={...note,price:0,language:"Hindi",content:"परीक्षा अभ्यास ".repeat(70)+"\nदूरस्थ विषय की महत्वपूर्ण जानकारी <img src=x onerror=alert(1)> समाप्त।"};
+  global.fetch=async()=>response(200,[freeNote]);
+  const res=responseSink();
+  await require("../api/payments/entitlement")(request({share:freeNote.id}),res);
+  assert.equal(res.statusCode,200);
+  assert.match(res.body,/<html lang="hi">/);
+  assert.match(res.body,/दूरस्थ विषय की महत्वपूर्ण जानकारी/);
+  assert.doesNotMatch(res.body,/<img src=x/);
+  assert.match(res.body,/<article aria-label="Extracted study note text">/);
+  assert.doesNotMatch(res.body,/private-owner|private-note\.pdf/);
+});
+
+test("paid public note page limits visible content to a public sample",async()=>{
+  const paid={...note,content:"Sample introduction. ".repeat(32)+"PAID_ONLY_PRIVATE_TEXT"};
+  global.fetch=async url=>String(url).includes("study_notes?")?response(200,[paid]):response(200,[{id:paid.id,amount_paise:2900,currency:"INR",creator_user_id:paid.creator_id,active:true,delivery_ready:true}]);
+  const res=responseSink();
+  await require("../api/payments/entitlement")(request({share:paid.id}),res);
+  assert.equal(res.statusCode,200);
+  assert.match(res.body,/Sample preview/);
+  assert.doesNotMatch(res.body,/PAID_ONLY_PRIVATE_TEXT/);
+});

@@ -4346,7 +4346,7 @@ var statusToKeep=existingRow&&existingRow.data&&existingRow.data.moderation_stat
 var noteWrite=await sbClient.from("study_notes").upsert([{
 id:newNote.id,creator_id:authUser.id,moderation_status:statusToKeep,
 title:newNote.title,category:newNote.category,subject:newNote.subject,language:newNote.language,badge:newNote.badge,
-price:newNote.price,creator:newNote.creator,upi:"",content:newNote.content.slice(0,12000),url:"",
+price:newNote.price,creator:newNote.creator,upi:"",content:newNote.content.slice(0,newNote.price>0?500:12000),url:"",
 views:newNote.views||1,sales:newNote.sales||0,rating:4.9
 }],{onConflict:"id"});
 if(noteWrite&&noteWrite.error)throw new Error("Cloud note details save nahi hue: "+noteWrite.error.message);
@@ -4432,6 +4432,7 @@ var priceBadgeHTML = isPaid
 : '<span class="inline-block bg-emerald-100 text-emerald-800 text-xs font-black px-2.5 py-1 rounded-full">🆓 FREE • Read Online</span>';
 
 var snippet = item.content.length > 220 ? item.content.slice(0, 220) + "..." : item.content;
+var canonicalNoteLink = item.storage_path && /^custom-note-[A-Za-z0-9-]{8,100}$/.test(String(item.id)) ? '/notes/' + encodeURIComponent(String(item.id)) : '';
 var ratingVal = item.rating || 4.9;
 var salesCount = item.sales || 0;
 
@@ -4445,7 +4446,7 @@ card.innerHTML = '<div>' +
 '<span class="inline-block bg-indigo-50 text-indigo-700 text-xs font-extrabold px-3 py-1 rounded-md">' + escapeHtml(item.badge) + '</span>' +
 priceBadgeHTML +
 '</div>' +
-'<h3 class="text-base sm:text-lg font-black text-slate-900 mb-2">' + escapeHtml(item.title) + '</h3>' +
+'<h3 class="text-base sm:text-lg font-black text-slate-900 mb-2">' + (canonicalNoteLink ? '<a class="hover:text-indigo-700 hover:underline" href="' + canonicalNoteLink + '">' + escapeHtml(item.title) + '</a>' : escapeHtml(item.title)) + '</h3>' +
 '<p class="text-xs sm:text-sm text-slate-600 leading-relaxed mb-3">' + escapeHtml(snippet) + '</p>' +
 '</div>' +
 '<div>' +
