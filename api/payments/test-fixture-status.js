@@ -13,6 +13,26 @@ module.exports = async function handler(req, res) {
     return json(res, 405, { error: "Method not allowed" });
   }
 
+  if (req.method === "GET" && req.query.mode === "preview-config") {
+    try {
+      const url = new URL(env("SUPABASE_URL"));
+      const previewProjectRef = "tfuenpqfvudwgcytkwmt";
+      if (url.protocol !== "https:" || url.hostname !== previewProjectRef + ".supabase.co") {
+        return json(res, 503, { error: "Preview Supabase project is not the isolated Preview database." });
+      }
+      res.setHeader("Cache-Control", "no-store");
+      return json(res, 200, {
+        environment: "preview",
+        supabase_project_ref: previewProjectRef,
+        supabase_url: url.origin,
+        supabase_anon_key: env("SUPABASE_ANON_KEY").trim(),
+        auth_redirect_url: "https://test-webhook.freecvresume.co.in/payment-test-preview.html"
+      });
+    } catch (_) {
+      return json(res, 503, { error: "Preview Supabase configuration is unavailable." });
+    }
+  }
+
   try {
     const token = getBearer(req);
     if (!token) return json(res, 401, { error: "Admin sign-in is required." });
