@@ -1,3 +1,4 @@
+const gcs = require("../gcs-pdf");
 const { json, env, getBearer, supabaseUser, supabaseAdmin, supabaseServiceHeaders } = require("../razorpay");
 const { hasCreatorPdfDuplicate } = require("../marketplace");
 const crypto = require("crypto");
@@ -18,7 +19,9 @@ module.exports = async function handler(req, res) {
     const noteId = String((req.body || {}).note_id || "").trim();
     if (!/^custom-note-[a-zA-Z0-9-]{8,100}$/.test(noteId)) return json(res, 400, { error: "Invalid note_id." });
     const requestedSize = Number((req.body || {}).file_size_bytes || 0);
-    if (requestedSize && !isPrivatePdfSizeAllowed(requestedSize)) {
+    const cloud = process.env.GCS_PDF_UPLOADS === "enabled";
+    if (cloud && req.body?.supports_gcs !== true) return json(res,409,{error:"Refresh the page before uploading your PDF."});
+    if ((cloud || requestedSize) && !isPrivatePdfSizeAllowed(requestedSize)) {
       return json(res, 413, { error: "PDF exceeds the configured private Storage limit.", max_file_size_bytes: maxPrivatePdfBytes() });
     }
 
@@ -43,6 +46,8 @@ module.exports = async function handler(req, res) {
       }
     }
 
+    const path = note.creator_id + "/" + noteId + "/" + crypto.randomUUID() + ".pdf";
+    const cloudTicket = cloud ? gcs.ticket("paid-notes-private",path,requestedSize) : null;
     // Replacing a paid PDF must stop new checkout/download access until the
     // uploaded bytes are verified and finish-private-upload marks it ready.
     await supabaseAdmin("marketplace_products?id=eq." + encodeURIComponent(noteId), {
@@ -51,7 +56,10 @@ module.exports = async function handler(req, res) {
       body: JSON.stringify({ active: false, delivery_ready: false, updated_at: new Date().toISOString() })
     });
 
-    const path = note.creator_id + "/" + noteId + "/" + crypto.randomUUID() + ".pdf";
+    if (cloud) {
+      res.setHeader("Cache-Control","no-store");
+      return json(res,200,cloudTicket);
+    }
     const response = await fetch(
       env("SUPABASE_URL") + "/storage/v1/object/upload/sign/paid-notes-private/" +
       path.split("/").map(encodeURIComponent).join("/"),

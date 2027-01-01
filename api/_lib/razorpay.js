@@ -1,3 +1,4 @@
+const gcs = require("./gcs-pdf");
 const crypto = require("crypto");
 
 function json(res, status, body) {
@@ -83,14 +84,14 @@ async function supabaseAdmin(path, options = {}) {
   return data;
 }
 async function verifyPrivatePdfSignature(path, bucket = "paid-notes-private") {
-  const parts = String(path || "").split("/");
+  const parts = String(gcs.relative(path) || "").split("/");
   const owner = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
   const note = /^custom-note-[A-Za-z0-9-]{8,100}$/;
   const legacy = parts.length === 2 && owner.test(parts[0]) && /^[A-Za-z0-9_-]{1,180}\.pdf$/i.test(parts[1]);
   const versioned = parts.length === 3 && owner.test(parts[0]) && note.test(parts[1]) && owner.test(parts[2].replace(/\.pdf$/i, ""));
   if (!['paid-notes-private', 'notes-private'].includes(bucket) || (!legacy && !versioned)) return false;
 
-  const response = await fetch(
+  const response = gcs.isCloud(path) ? await gcs.read(bucket,path,{Range:"bytes=0-4"}) : await fetch(
     env("SUPABASE_URL") + "/storage/v1/object/" + bucket + "/" +
       parts.map(encodeURIComponent).join("/"),
     {

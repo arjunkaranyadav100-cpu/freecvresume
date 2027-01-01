@@ -1,3 +1,4 @@
+const gcs = require("./gcs-pdf");
 const { env, supabaseAdmin, verifyPrivatePdfSignature, supabaseServiceHeaders } = require("./razorpay");
 const crypto = require("crypto");
 const { maxPrivatePdfBytes } = require("./pdf-limits");
@@ -17,7 +18,7 @@ function expectedPrivatePath(note) {
 }
 
 function isValidPrivateNotePath(creatorId, noteId, path) {
-  const parts = String(path || "").split("/");
+  const parts = String(gcs.relative(path) || "").split("/");
   const owner = String(creatorId || "");
   const id = String(noteId || "");
   const uuid = "[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}";
@@ -29,7 +30,7 @@ function isValidPrivateNotePath(creatorId, noteId, path) {
 async function verifyPrivateNotePdf(note) {
   const path = expectedPrivatePath(note);
   if (!path || note.storage_path !== path || String(note.url || "") !== "") return false;
-  const response = await fetch(
+  const response = gcs.isCloud(path) ? await gcs.info("paid-notes-private",path) : await fetch(
     env("SUPABASE_URL") + "/storage/v1/object/info/paid-notes-private/" +
     path.split("/").map(encodeURIComponent).join("/"),
     { headers: supabaseServiceHeaders() }
@@ -46,12 +47,12 @@ async function verifyPrivateNotePdf(note) {
 }
 
 async function hashStoredPdf(bucket, path) {
-  const parts = String(path || "").split("/");
+  const parts = String(gcs.relative(path) || "").split("/");
   if (!['paid-notes-private', 'notes-private'].includes(bucket) || !parts.length ||
       parts.some(part => !part || part === '.' || part === '..' || /[\\\u0000-\u001f]/.test(part))) {
     throw new Error("PDF storage path is invalid.");
   }
-  const response = await fetch(
+  const response = gcs.isCloud(path) ? await gcs.read(bucket,path) : await fetch(
     env("SUPABASE_URL") + "/storage/v1/object/" + bucket + "/" +
       parts.map(encodeURIComponent).join("/"),
     { headers: supabaseServiceHeaders() }
@@ -89,7 +90,7 @@ async function hashStoredPdf(bucket, path) {
 }
 
 async function hashPrivatePdf(path, bucket = "paid-notes-private") {
-  const parts = String(path || "").split("/");
+  const parts = String(gcs.relative(path) || "").split("/");
   const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
   const legacy = parts.length === 2 && uuid.test(parts[0]) && /^[A-Za-z0-9_-]{1,180}\.pdf$/i.test(parts[1]);
   const versioned = parts.length === 3 && uuid.test(parts[0]) && /^custom-note-[A-Za-z0-9-]{8,100}$/.test(parts[1]) && uuid.test(parts[2].replace(/\.pdf$/i, ""));

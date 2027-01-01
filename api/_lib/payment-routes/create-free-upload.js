@@ -1,3 +1,4 @@
+const gcs = require("../gcs-pdf");
 const { json, env, getBearer, supabaseUser, supabaseAdmin, supabaseServiceHeaders } = require("../razorpay");
 const { hasCreatorPdfDuplicate } = require("../marketplace");
 const crypto = require("crypto");
@@ -13,7 +14,9 @@ module.exports = async function handler(req, res) {
     const noteId = String((req.body || {}).note_id || "").trim();
     if (!/^custom-note-[a-zA-Z0-9-]{8,100}$/.test(noteId)) return json(res, 400, { error: "Invalid note_id." });
     const requestedSize = Number((req.body || {}).file_size_bytes || 0);
-    if (requestedSize && !isPrivatePdfSizeAllowed(requestedSize)) {
+    const cloud = process.env.GCS_PDF_UPLOADS === "enabled";
+    if (cloud && req.body?.supports_gcs !== true) return json(res,409,{error:"Refresh the page before uploading your PDF."});
+    if ((cloud || requestedSize) && !isPrivatePdfSizeAllowed(requestedSize)) {
       return json(res, 413, { error: "PDF exceeds the configured private Storage limit.", max_file_size_bytes: maxPrivatePdfBytes() });
     }
 
@@ -37,6 +40,10 @@ module.exports = async function handler(req, res) {
     }
 
     const path = note.creator_id + "/" + noteId + "/" + crypto.randomUUID() + ".pdf";
+    if (cloud) {
+      res.setHeader("Cache-Control","no-store");
+      return json(res,200,gcs.ticket("notes-private",path,requestedSize));
+    }
     const response = await fetch(
       env("SUPABASE_URL") + "/storage/v1/object/upload/sign/notes-private/" +
         path.split("/").map(encodeURIComponent).join("/"),

@@ -1,3 +1,4 @@
+const gcs = require("../gcs-pdf");
 const { json, env, getBearer, supabaseUser, supabaseAdmin, supabaseServiceHeaders } = require("../razorpay");
 const { setPaidProductState, hashPrivatePdf, hasCreatorPdfDuplicate, isValidPrivateNotePath } = require("../marketplace");
 const { maxPrivatePdfBytes } = require("../pdf-limits");
@@ -30,7 +31,7 @@ module.exports = async function handler(req, res) {
 
     const path = String((req.body || {}).storage_path || "");
     if (!isValidPrivateNotePath(note.creator_id, noteId, path)) return json(res, 400, { error: "Invalid private PDF upload path." });
-    const check = await fetch(
+    const check = gcs.isCloud(path) ? await gcs.info("paid-notes-private",path) : await fetch(
       env("SUPABASE_URL") + "/storage/v1/object/info/paid-notes-private/" +
       path.split("/").map(encodeURIComponent).join("/"),
       { headers: supabaseServiceHeaders() }

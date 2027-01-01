@@ -1,0 +1,8 @@
+[
+  {
+    "origin": ["https://www.freecvresume.co.in", "https://freecvresume.co.in"],
+    "method": ["GET", "HEAD", "PUT"],
+    "responseHeader": ["Content-Type", "Content-Length", "Range", "Content-Range", "x-goog-content-length-range", "x-goog-if-generation-match"],
+    "maxAgeSeconds": 600
+  }
+]

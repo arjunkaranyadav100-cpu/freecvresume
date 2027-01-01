@@ -1,3 +1,4 @@
+const gcs = require("../gcs-pdf");
 const { json, env, getBearer, supabaseUser, supabaseAdmin, supabaseServiceHeaders } = require("../razorpay");
 const { isValidPrivateNotePath } = require("../marketplace");
 
@@ -18,6 +19,7 @@ module.exports = async function handler(req, res) {
     const path = note && note.storage_path;
     if (!note || !isValidPrivateNotePath(note.creator_id, noteId, path)) return json(res, 404, { error: "Private PDF is not available." });
 
+    if (gcs.isCloud(path)) return gcs.download(res,"paid-notes-private",path);
     const response = await fetch(env("SUPABASE_URL") + "/storage/v1/object/sign/paid-notes-private/" + path.split("/").map(encodeURIComponent).join("/"), {
       method: "POST",
       headers: supabaseServiceHeaders({ "Content-Type": "application/json" }),

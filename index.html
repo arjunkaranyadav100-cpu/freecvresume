@@ -2059,6 +2059,15 @@ var IS_PREVIEW_ADMIN_HOST = !["www.freecvresume.co.in","freecvresume.co.in"].inc
 var SUPABASE_URL = IS_PREVIEW_ADMIN_HOST ? "https://tfuenpqfvudwgcytkwmt.supabase.co" : "https://uwdxigjbfljrssjqvfou.supabase.co";
 var SUPABASE_ANON_KEY = IS_PREVIEW_ADMIN_HOST ? "sb_publishable_z4E9fqgdoaJK6WbM89KahA_7OCVEEog" : "sb_publishable_kKq5y_Rt1ikt7TI_PiOzeg_xtDAJzRG";
 
+async function uploadCloudPdf(ticket,bytes) {
+  var url = new URL(ticket.upload_url);
+  if (url.origin !== "https://storage.googleapis.com") throw Error("Invalid upload destination");
+  var r = await fetch(url.href,{method:"PUT",body:new Blob([bytes],{type:"application/pdf"}),
+    headers:ticket.headers,redirect:"error",credentials:"omit",referrerPolicy:"no-referrer"});
+  if (!r.ok) throw Error("PDF upload failed. Please try again.");
+  return {error:null};
+}
+
 var googleKey = "fcv_google_login_v1";
 var googlePending = null;
 try {
@@ -4070,10 +4079,10 @@ if (Number(noteObj.price) > 0) {
 var authRes = await sbClient.auth.getSession();
 var accessToken = authRes && authRes.data && authRes.data.session ? authRes.data.session.access_token : "";
 if (!accessToken) throw new Error("Paid PDF upload ke liye website account mein sign in karein.");
-var ticketRes = await fetch("/api/payments/create-private-upload", { method:"POST", headers:{"Content-Type":"application/json","Authorization":"Bearer "+accessToken}, body:JSON.stringify({note_id:noteId,file_size_bytes:pdfBuffer.byteLength}) });
+var ticketRes = await fetch("/api/payments/create-private-upload", { method:"POST", headers:{"Content-Type":"application/json","Authorization":"Bearer "+accessToken}, body:JSON.stringify({note_id:noteId,supports_gcs:true,file_size_bytes:pdfBuffer.byteLength}) });
 var ticket = await ticketRes.json();
-if (!ticketRes.ok || !ticket.token || !ticket.path) throw new Error(ticket.error || "Private upload ticket nahi mila.");
-var signedUpload = await sbClient.storage.from("paid-notes-private").uploadToSignedUrl(ticket.path,ticket.token,new Blob([pdfBuffer],{type:"application/pdf"}),{contentType:"application/pdf",upsert:false});
+if (!ticketRes.ok || (!ticket.token && !ticket.upload_url) || !ticket.path) throw new Error(ticket.error || "Private upload ticket nahi mila.");
+var signedUpload = ticket.provider==="gcs" ? await uploadCloudPdf(ticket,pdfBuffer) : await sbClient.storage.from("paid-notes-private").uploadToSignedUrl(ticket.path,ticket.token,new Blob([pdfBuffer],{type:"application/pdf"}),{contentType:"application/pdf",upsert:false});
 if (!signedUpload || signedUpload.error) throw new Error(signedUpload && signedUpload.error ? signedUpload.error.message : "Private PDF upload fail hua.");
 var finishRes = await fetch("/api/payments/finish-private-upload", { method:"POST", headers:{"Content-Type":"application/json","Authorization":"Bearer "+accessToken}, body:JSON.stringify({note_id:noteId,storage_path:ticket.path}) });
 var finishData = await finishRes.json();
@@ -4095,10 +4104,10 @@ return privateMarker;
 var freeAuthRes = await sbClient.auth.getSession();
 var freeAccessToken = freeAuthRes && freeAuthRes.data && freeAuthRes.data.session ? freeAuthRes.data.session.access_token : "";
 if (!freeAccessToken) throw new Error("PDF upload ke baad verification ke liye dobara sign in karein.");
-var freeTicketRes = await fetch("/api/payments/create-free-upload", {method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+freeAccessToken},body:JSON.stringify({note_id:noteId,file_size_bytes:pdfBuffer.byteLength})});
+var freeTicketRes = await fetch("/api/payments/create-free-upload", {method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+freeAccessToken},body:JSON.stringify({note_id:noteId,supports_gcs:true,file_size_bytes:pdfBuffer.byteLength})});
 var freeTicket = await freeTicketRes.json();
-if (!freeTicketRes.ok || freeTicket.bucket!=="notes-private" || !freeTicket.path || !freeTicket.token) throw new Error(freeTicket.error || "Private free-note upload ticket nahi mila.");
-var freeSignedUpload = await sbClient.storage.from("notes-private").uploadToSignedUrl(freeTicket.path,freeTicket.token,new Blob([pdfBuffer],{type:"application/pdf"}),{contentType:"application/pdf",upsert:false});
+if (!freeTicketRes.ok || freeTicket.bucket!=="notes-private" || !freeTicket.path || (!freeTicket.token && !freeTicket.upload_url)) throw new Error(freeTicket.error || "Private free-note upload ticket nahi mila.");
+var freeSignedUpload = freeTicket.provider==="gcs" ? await uploadCloudPdf(freeTicket,pdfBuffer) : await sbClient.storage.from("notes-private").uploadToSignedUrl(freeTicket.path,freeTicket.token,new Blob([pdfBuffer],{type:"application/pdf"}),{contentType:"application/pdf",upsert:false});
 if (!freeSignedUpload || freeSignedUpload.error) throw new Error(freeSignedUpload && freeSignedUpload.error ? freeSignedUpload.error.message : "Private PDF upload fail hua.");
 var finishFreeRes = await fetch("/api/payments/finish-free-upload", {method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+freeAccessToken},body:JSON.stringify({note_id:noteId,storage_path:freeTicket.path,rights_confirmed:!!(document.getElementById("upRightsConfirm")&&document.getElementById("upRightsConfirm").checked)})});
 var finishFreeData = await finishFreeRes.json();

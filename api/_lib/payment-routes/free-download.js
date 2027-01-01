@@ -1,3 +1,4 @@
+const gcs = require("../gcs-pdf");
 const { json, env, supabaseAdmin, supabaseServiceHeaders, verifyPrivatePdfSignature } = require("../razorpay");
 const { isValidPrivateNotePath } = require("../marketplace");
 const { maxPrivatePdfBytes } = require("../pdf-limits");
@@ -26,7 +27,7 @@ module.exports = async function handler(req, res) {
       return json(res, 404, { error: "Approved free PDF is not available in private storage." });
     }
     const encodedPath = expectedPath.split("/").map(encodeURIComponent).join("/");
-    const infoResponse = await fetch(
+    const infoResponse = gcs.isCloud(expectedPath) ? await gcs.info("notes-private",expectedPath) : await fetch(
       env("SUPABASE_URL") + "/storage/v1/object/info/notes-private/" + encodedPath,
       { headers: supabaseServiceHeaders() }
     );
@@ -38,6 +39,7 @@ module.exports = async function handler(req, res) {
         !(await verifyPrivatePdfSignature(expectedPath, "notes-private"))) {
       return json(res, 415, { error: "Stored free PDF failed verification." });
     }
+    if (gcs.isCloud(expectedPath)) return gcs.download(res,"notes-private",expectedPath);
     const signedResponse = await fetch(
       env("SUPABASE_URL") + "/storage/v1/object/sign/notes-private/" + encodedPath,
       {
