@@ -110,9 +110,21 @@ overflow: visible !important; color: #111827 !important;
  #tab-notes .study-step-card { min-height:0; }
 }
 </style>
+<style>
+#communityDialog{margin:auto;width:min(94vw,570px);max-height:85dvh;border-radius:22px;overflow:auto;overflow-wrap:anywhere;color:#0f172a}
+#communityDialog::backdrop{background:rgba(15,23,42,.72)}
+#communityDialog button,#communityDialog select{margin:3px;min-height:40px}
+#communityDialog [disabled]{opacity:.5}
+#noteDiscovery{scroll-margin-top:95px}
+#channelHeader[hidden],#channelFollow[hidden]{display:none}
+</style>
 </head>
 <body class="bg-slate-100 text-slate-800 min-h-screen flex flex-col">
 
+<dialog id="communityDialog" aria-labelledby="communityTitle">
+<div class="sticky top-0 bg-white border-b flex justify-between items-center p-4 gap-3"><h2 id="communityTitle" class="font-black text-lg"></h2>
+<button type="button" onclick="this.closest('dialog').close()" class="font-bold px-3 bg-slate-100 rounded-xl">Close</button></div>
+<div id="communityContent" class="p-4"></div></dialog>
 <!-- Top Banner -->
 <div class="bg-indigo-950 text-white text-xs py-2 px-4 text-center font-medium">
 <span class="bg-amber-400 text-slate-900 font-extrabold px-2 py-0.5 rounded mr-2">PRO AI v4.0</span>
@@ -552,6 +564,7 @@ class="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-extrabold text-x
   </div>
   <p id="paymentTestFixtureStatus" class="text-xs text-indigo-900" aria-live="polite">No test fixture created.</p>
 </div>
+<button type="button" class="rounded-lg px-4 py-2 bg-indigo-700 text-white text-sm font-bold" onclick="openCommunity('queue')">Review comments</button>
 <div id="adminModerationList" class="space-y-2"></div>
 <div id="adminPayoutPanel" class="mt-4 rounded-2xl border-2 border-emerald-300 bg-emerald-50 p-4 space-y-3">
   <div class="flex items-center justify-between gap-2">
@@ -590,6 +603,7 @@ Logout
 </div>
 </div>
 
+<button type="button" class="px-4 py-3 bg-indigo-700 text-white rounded-xl font-bold text-sm" onclick="openCommunity('studio')">Creator Studio · Profile &amp; analytics</button>
 <!-- 4 Live Creator Metrics Cards -->
 <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-center">
 <div class="bg-slate-50 border border-slate-200 p-3.5 rounded-2xl">
@@ -645,11 +659,18 @@ Logout
 </div>
 
 <div class="flex flex-wrap items-center gap-2 text-xs font-bold" id="noteDiscovery">
+<section hidden id="channelHeader" class="w-full p-5 rounded-2xl bg-indigo-950 text-white space-y-2 break-words">
+<p class="text-indigo-200 uppercase tracking-widest">Creator channel</p>
+<h2 id="channelName" class="text-2xl font-black"></h2><p id="channelBio" class="text-sm font-normal"></p>
+<p id="channelStats" class="text-indigo-100"></p>
+<div class="flex gap-2 flex-wrap"><button type="button" id="channelFollow" class="bg-white text-indigo-900 py-2 px-3 rounded-lg" onclick="toggleCreatorFollow(currentChannel)">Follow</button>
+<button type="button" class="border rounded-lg py-2 px-3" onclick="setChannel('')">All creators</button>
+<button type="button" class="border rounded-lg py-2 px-3" onclick="navigator.clipboard.writeText(channelURL(currentChannel)).then(()=>alert('Channel link copied.')).catch(()=>prompt('Channel link',channelURL(currentChannel)))">Copy channel link</button></div></section>
 <label class="inline-flex items-center gap-2 rounded-xl border bg-white px-3 py-2">Access
 <select id="noteAccess" class="bg-white py-1 text-indigo-700" onchange="filterMainStudyNotes()">
 <option value="all">Free + paid</option><option value="free">Free only</option><option value="paid">Paid only</option>
 </select></label>
-<button type="button" id="followingOnly" title="Creators followed on this device" aria-pressed="false" onclick="this.setAttribute('aria-pressed',String(this.getAttribute('aria-pressed')!=='true'));filterMainStudyNotes()">Following</button>
+<button type="button" id="followingOnly" title="Your followed creators" aria-pressed="false" onclick="this.setAttribute('aria-pressed',String(this.getAttribute('aria-pressed')!=='true'));filterMainStudyNotes()">Following</button>
 <button type="button" onclick="clearNotesSearch()" class="text-indigo-700 px-2 py-2">Reset filters</button>
 </div>
 <div class="flex gap-2 overflow-x-auto pb-2">
@@ -707,7 +728,7 @@ All exams
 <button type="button" id="studentLibraryToggle" onclick="toggleStudentLibrary()" aria-expanded="false" class="text-[11px] font-extrabold px-3 py-2 rounded-lg border border-indigo-200 bg-indigo-50 text-indigo-800">📚 My Library</button>
 <label for="notesSortSelect" class="sr-only">Sort study notes</label>
 <select id="notesSortSelect" onchange="applyNotesSort()" class="text-[11px] font-bold border border-slate-200 rounded-lg bg-white text-slate-700 px-2.5 py-2">
-<option value="recommended">Recommended</option><option value="newest">Newest uploads</option><option value="az">Title: A to Z</option><option value="free">Free first</option><option value="popular">Most viewed</option>
+<option value="recommended">All uploads</option><option value="personal">For you · on this device</option><option value="newest">Newest uploads</option><option value="az">Title: A to Z</option><option value="free">Free first</option><option value="popular">Most viewed</option>
 </select>
 </div>
 </div>
@@ -2486,7 +2507,7 @@ var acc=getActiveCreatorAccount();
 if(!acc||acc.role!=="admin"){panel.style.display="none";return;}
 panel.style.display="block"; msg.textContent="Loading notes…"; list.innerHTML="";
 try {
-var result=await sbClient.from("study_notes").select("id,title,creator,creator_id,category,created_at,moderation_status,moderation_note,content,url,storage_path,price,language,subject").neq("category","_chunk").in("moderation_status",["pending","approved","rejected"]).order("created_at",{ascending:false}).limit(100);
+var result=await sbClient.from("study_notes").select("id,title,creator,creator_id,category,created_at,moderation_status,moderation_note,content,url,storage_path,price,language,subject,pdf_sha256").neq("category","_chunk").in("moderation_status",["pending","approved","rejected"]).order("created_at",{ascending:false}).limit(100);
 if(result.error)throw result.error;
 var rows=result.data||[];
 var pending=rows.filter(function(n){return n.moderation_status==="pending";});
@@ -2513,6 +2534,8 @@ if(note.moderation_status!=="rejected")btn("Reject","bg-amber-600",function(){mo
 if(note.moderation_status!=="pending")btn("Move to Pending","bg-purple-600",function(){moderateStudyNote(note.id,"pending");});
 btn("Delete","bg-rose-700",function(){deleteAdminStudyNote(note.id,note.title);});
 card.appendChild(head);card.appendChild(meta);card.appendChild(detail);
+var match=note.pdf_sha256 && rows.find(n=>n.creator_id!==note.creator_id && n.pdf_sha256===note.pdf_sha256);
+if(match)card.appendChild(uiEl("p","Identical file also listed as "+match.title+" · Check publication rights.","font-bold text-amber-800 text-xs"));
 if(note.moderation_note){var reason=document.createElement("p");reason.className="text-xs text-rose-700";reason.textContent="Moderation note: "+note.moderation_note;card.appendChild(reason);}
 card.appendChild(actions);list.appendChild(card);
 });
@@ -2846,6 +2869,11 @@ alert("Note database record deleted. PDF chunk cleanup may need separate storage
 }
 
 function updateCreatorAuthUI() {
+if(communityData && (communityData.viewer||"")!==communityOwner()){
+ communitySeq++;
+ communityData={channels:{},notes:{}};
+ document.getElementById("communityDialog")?.close();
+}
 var acc = getActiveCreatorAccount();
 var topTxt = document.getElementById("creatorAuthBtnText");
 var logoutBtn = document.getElementById("btnCreatorLogoutTop");
@@ -4308,6 +4336,7 @@ async function syncNotesFromSupabase() {
     });
     saveCustomNotesList(notes);
     renderCustomNotesCards(); renderCreatorDashboard(); updateDynamicSEOForNotes(); filterMainStudyNotes();
+    if(typeof refreshCommunity==="function")refreshCommunity();
     return true;
   } catch (err) { console.warn("Cloud library refresh failed:", err); return false; }
 }
@@ -4568,10 +4597,11 @@ authorRow.appendChild(stats);
 if(item.creator_id && !isOwner){
   var follow=document.createElement("button");
   follow.type="button"; follow.className="follow-creator";
-  follow.title="Follow this creator on this device";
+  follow.title=acc?"Follow this creator":"Follow on this device. Log in for account sync.";
   follow.onclick=function(){toggleCreatorFollow(item.creator_id);};
   authorRow.appendChild(follow);
 }
+if(item.creator_id)createCommunityLinks(authorRow,item);
 var reportBtn = card.querySelector(".custom-report-btn");
 if(reportBtn) reportBtn.onclick = function(){ reportStudyNote(item.id,item.title); };
 var btn = card.querySelector(".custom-open-btn");
@@ -5612,7 +5642,21 @@ var select = document.getElementById("notesSortSelect");
 if (!container || !select) return;
 var cards = Array.prototype.slice.call(container.querySelectorAll(".main-note-card"));
 var mode = select.value;
-if (mode === "recommended") {
+if(mode==="personal"){
+ var historyIds=new Set(getStudentReadingHistory().slice(0,20).map(x=>x.id)), saved=new Set(getSavedStudyNoteIds()), following=new Set(followedCreators());
+ var prefs=new Map();
+ function features(c){
+   return ["categories","subject","lang"].flatMap(k=>(c.dataset[k]||"").split(/\s+/).filter(t=>t && !["all","free","paid"].includes(t)).map(t=>k+":"+t));
+ }
+ cards.forEach(c=>{
+   var weight=(saved.has(c.dataset.noteId)?3:0)+(historyIds.has(c.dataset.noteId)?1:0);
+   if(weight)features(c).forEach(t=>prefs.set(t,(prefs.get(t)||0)+weight));
+ });
+ function score(c){
+   return features(c).reduce((sum,t)=>sum+Math.min(5,prefs.get(t)||0),0)+(following.has(c.dataset.creatorId)?10:0)-(historyIds.has(c.dataset.noteId)?5:0);
+ }
+ cards.sort((a,b)=>score(b)-score(a)||Number(b.dataset.views||0)-Number(a.dataset.views||0));
+} else if (mode === "recommended") {
 cards.sort(function(a,b) { return parseInt(a.getAttribute("data-original-order") || "0",10) - parseInt(b.getAttribute("data-original-order") || "0",10); });
 } else if (mode === "az") {
 cards.sort(function(a,b) {
@@ -5670,15 +5714,26 @@ function readStudyIds(key) {
   } catch(e){return [];}
 }
 function followedCreators(){
+  var uid=getActiveCreatorAccount()?.id;
+  if(uid && typeof communityData!=="undefined" && communityData.viewer===uid){
+    return Object.keys(communityData.channels).filter(id=>communityData.channels[id].following);
+  }
   return readStudyIds("fcv_following_v1_"+((getActiveCreatorAccount()||{}).id||"guest"));
 }
 function toggleCreatorFollow(id){
+  if(getActiveCreatorAccount()?.id && typeof communityWrite==="function"){
+    if(communityData.viewer!==communityOwner()){
+      alert("Please wait for your account to sync, then try again.");refreshCommunity();return;
+    }
+    return communityWrite("follow",{target:id,val:followedCreators().includes(id)?"no":"yes"});
+  }
   var next=new Set(followedCreators());
   if(next.has(id))next.delete(id);else next.add(id);
   try{
     localStorage.setItem("fcv_following_v1_"+((getActiveCreatorAccount()||{}).id||"guest"),JSON.stringify(Array.from(next)));
   }catch(e){alert("Allow browser storage to follow creators.");return;}
   filterMainStudyNotes();
+  if(typeof renderChannelHeader==="function")renderChannelHeader();
 }
 function studyPageForCard(card){
   var link=card.querySelector('a[href$="-notes.html"]');
@@ -5742,7 +5797,7 @@ var savedIds = savedNotesOnly ? getSavedStudyNoteIds() : [];
 var access=document.getElementById("noteAccess").value;
 var follows=new Set(followedCreators()), feed=document.getElementById("followingOnly");
 var following=feed.getAttribute("aria-pressed")==="true";
-feed.textContent="Following ("+follows.size+")";
+feed.textContent="Following ("+follows.size+")"+(getActiveCreatorAccount()?.id?"":" · this device");
 
 for (var i = 0; i < cards.length; i++) {
 var c = cards[i];
@@ -5762,7 +5817,7 @@ var follow=c.querySelector(".follow-creator");
 if(follow){
   follow.textContent=followed?"Following ✓":"+ Follow";
   follow.setAttribute("aria-pressed",String(followed));
-  follow.setAttribute("aria-label",(followed?"Unfollow ":"Follow ")+c.dataset.creator+" on this device");
+  follow.setAttribute("aria-label",(followed?"Unfollow ":"Follow ")+c.dataset.creator);
 }
 var accessMatch=access==="all" || (access==="free"?c.dataset.price==="0":Number(c.dataset.price)>0);
 
@@ -5771,7 +5826,7 @@ var queryMatch = true;
 for (var w = 0; w < terms.length; w++) {
 if (searchable.indexOf(terms[w]) === -1) { queryMatch = false; break; }
 }
-if (accessMatch && (!following || followed) && catMatch && subMatch && langMatch && queryMatch && savedMatch) {
+if ((typeof currentChannel==="undefined" || !currentChannel || currentChannel===c.dataset.creatorId) && accessMatch && (!following || followed) && catMatch && subMatch && langMatch && queryMatch && savedMatch) {
 c.style.display = "flex"; visibleCount++;
 } else { c.style.display = "none"; }
 }
@@ -5779,10 +5834,207 @@ var st = document.getElementById("searchStatusText");
 if (st) st.innerText = "📚 Available Study Notes (" + visibleCount + ")";
 var noBox = document.getElementById("noNotesFoundBox");
 if (noBox) noBox.style.display = visibleCount === 0 ? "block" : "none";
-if(noBox)noBox.querySelector("p").textContent=following && !follows.size?"Choose + Follow on a creator’s note to see their uploads here on this device.":"No notes match these filters.";
+if(noBox)noBox.querySelector("p").textContent=following && !follows.size?"Choose + Follow on a creator’s note to see their uploads here.":"No notes match these filters.";
 
 enhanceStudyNoteCards();
 applyNotesSort();
+}
+
+var communityData={channels:{},notes:{}}, communitySeq=0, currentChannel="";
+function communityOwner(){return (getActiveCreatorAccount()||{}).id||"";}
+async function communityCall(op,params){
+  if(!sbClient)throw Error("Please reconnect and try again.");
+  var r=await sbClient.rpc("fcv_community",Object.assign({op:op},params||{}));
+  if(r.error)throw r.error;
+  return r.data;
+}
+function publicName(id){
+  var name=communityData.channels[id]?.name;
+  if(name)return name;
+  var note=getCustomNotesList().find(n=>n.creator_id===id && n.moderation_status==="approved");
+  var byline=String(note?.creator||"").trim();
+  return byline && !/@|[0-9]{10}/.test(byline)?byline:"Independent creator";
+}
+function channelURL(id){
+  return location.origin+"/?tab=notes&channel="+encodeURIComponent(id)+"#noteDiscovery";
+}
+async function refreshCommunity(){
+  var seq=++communitySeq;
+  try{
+    var data=await communityCall("feed");
+    if(seq!==communitySeq || (data.viewer||"")!==communityOwner())return;
+    communityData=data;
+    document.querySelectorAll(".community-link").forEach(function(btn){
+      var id=btn.dataset.owner, stats=data.notes[btn.dataset.note]||{};
+      btn.closest(".main-note-card").dataset.creator=publicName(id);
+      btn.textContent="♡ "+(stats.likes||0)+" · ★ "+(stats.rating||"–")+" ("+(stats.votes||0)+") · Comments ("+(stats.comments||0)+")";
+      btn.previousElementSibling.textContent=publicName(id)+" · "+(data.channels[id]?.followers||0)+" followers";
+    });
+    renderChannelHeader();
+    filterMainStudyNotes();
+  }catch(e){console.warn("Community unavailable",e.message);}
+}
+async function communityWrite(op,params){
+  if(!communityOwner()){openCreatorAuthModal();return false;}
+  try{
+    await communityCall(op,params);
+    await refreshCommunity();
+    return true;
+  }catch(e){alert(e.message);return false;}
+}
+function renderChannelHeader(){
+  var panel=document.getElementById("channelHeader");
+  panel.hidden=!currentChannel;
+  if(!currentChannel)return;
+  var ch=communityData.channels[currentChannel];
+  var notes=getCustomNotesList().filter(n=>n.creator_id===currentChannel && n.moderation_status==="approved");
+  document.getElementById("channelName").textContent=notes.length?publicName(currentChannel):"No published notes on this channel";
+  document.getElementById("channelBio").textContent=ch?.bio||"";
+  document.getElementById("channelStats").textContent=(ch?.followers||0)+" followers · "+notes.length+" notes · "+notes.reduce((s,n)=>s+Number(n.verified_views||0),0)+" verified views";
+  var btn=document.getElementById("channelFollow");
+  btn.hidden=!notes.length || currentChannel===communityOwner();
+  btn.textContent=followedCreators().includes(currentChannel)?"Unfollow":"+ Follow";
+}
+function setChannel(id){
+  currentChannel=id;
+  var url=new URL(location.href);
+  if(id)url.searchParams.set("channel",id);else url.searchParams.delete("channel");
+  url.searchParams.set("tab","notes");
+  url.searchParams.delete("shared_note_id");
+  url.searchParams.delete("access");
+  url.hash="noteDiscovery";
+  history.replaceState(null,"",url);
+  clearNotesSearch();
+  renderChannelHeader();
+  document.getElementById("noteDiscovery").scrollIntoView({block:"start"});
+}
+function createCommunityLinks(row,item){
+  var nav=document.createElement("div");
+  nav.className="flex flex-wrap gap-2 w-full";
+  var channel=document.createElement("a");
+  channel.className="text-indigo-700 font-bold py-2 underline";
+  channel.href=channelURL(item.creator_id);
+  channel.textContent="View channel";
+  channel.onclick=function(e){if(!e.ctrlKey&&!e.metaKey){e.preventDefault();setChannel(item.creator_id);}};
+  var btn=document.createElement("button");
+  btn.className="community-link rounded-lg bg-slate-100 px-3 py-2 text-slate-800";
+  btn.type="button";btn.textContent="Likes, ratings & comments";
+  btn.dataset.owner=item.creator_id;btn.dataset.note=item.id;
+  btn.onclick=function(){openCommunity("feedback",item);};
+  nav.append(channel,btn);row.appendChild(nav);
+}
+function uiEl(tag,text,cls){
+  var el=document.createElement(tag);el.className=cls||"";
+  if(text!==undefined)el.textContent=text;
+  return el;
+}
+function uiAction(label,run){
+  var b=uiEl("button",label,"rounded-xl bg-indigo-600 text-white px-3 py-2 text-xs font-bold");
+  b.type="button";
+  b.onclick=async function(){
+    b.disabled=true;
+    try{await run();}catch(e){alert(e.message);}finally{b.disabled=false;}
+  };
+  return b;
+}
+function moneyPaise(p){return "₹"+(Number(p||0)/100).toFixed(2);}
+async function openCommunity(mode,note){
+  var dialog=document.getElementById("communityDialog"),box=uiEl("div",undefined,"space-y-3 text-sm text-slate-800");
+  var acc=getActiveCreatorAccount();
+  if(mode!=="feedback" && !acc){openCreatorAuthModal();return;}
+  var title=mode==="studio"?"Creator Studio":mode==="queue"?"Community review":note.title;
+  document.getElementById("communityTitle").textContent=title;
+  document.getElementById("communityContent").replaceChildren(box);
+  if(!dialog.open)dialog.showModal();
+  var loading=uiEl("p","Loading…");box.append(loading);
+  try{
+    if(mode==="studio"){
+      var r=await sbClient.rpc("fcv_studio");
+      if(r.error)throw r.error;
+      if(communityOwner()!==acc.id){dialog.close();return;}
+      var data=r.data;
+      var profile=uiEl("form",undefined,"space-y-2 rounded-xl bg-indigo-50 p-3");
+      var name=uiEl("input"),bio=uiEl("textarea");
+      name.maxLength=60;name.minLength=2;name.required=true;bio.maxLength=280;
+      name.value=data.profile?.name||publicName(acc.id);bio.value=data.profile?.bio||"";
+      name.className=bio.className="w-full p-2 rounded-lg border";
+      name.setAttribute("aria-label","Public channel name");bio.setAttribute("aria-label","Public bio");bio.placeholder="What do you teach?";
+      profile.append(uiEl("strong","Public channel · "+(communityData.channels[acc.id]?.followers||0)+" followers"),name,bio);
+      var save=uiEl("button","Save public profile","rounded-lg bg-indigo-700 px-3 py-2 text-white");
+      var message=uiEl("p","","text-xs font-bold text-emerald-700");
+      profile.onsubmit=async function(e){
+        e.preventDefault();save.disabled=true;
+        if(await communityWrite("profile",{val:name.value,extra:bio.value}))message.textContent="Channel saved.";
+        save.disabled=false;
+      };
+      profile.append(save,message);
+      box.append(profile,uiAction("My channel",()=>{dialog.close();setChannel(acc.id);}),uiAction("Copy channel link",async()=>{await navigator.clipboard.writeText(channelURL(acc.id));message.textContent="Link copied."; }));
+      var period=uiEl("select",undefined,"w-full border rounded-lg p-2");
+      period.setAttribute("aria-label","Analytics period");
+      period.add(new Option("Last 30 days · India time","day"));period.add(new Option("Last 12 months · India time","month"));
+      var report=uiEl("div",undefined,"overflow-auto max-h-64");
+      box.append(uiEl("h3","Reading and earnings","font-bold"),period,report,uiEl("p","Views count unique readers per retained PDF. Sales share includes adjustments. Ads appear on verification day. These totals are before withdrawals.","text-xs text-slate-600"));
+      function table(parent,labels,values){
+        var t=uiEl("table",undefined,"w-full text-xs text-right whitespace-nowrap");
+        [labels,...values].forEach((row,i)=>{
+          var tr=uiEl("tr",undefined,i?"border-b":"bg-slate-100");
+          row.forEach(x=>tr.append(uiEl(i?"td":"th",x,"p-2")));t.append(tr);
+        });parent.replaceChildren(t);
+      }
+      period.onchange=function(){
+        var month=period.value==="month",rows=[];
+        for(var i=0;i<(month?12:30);i++){
+          var date=new Date(data.today+"T00:00:00Z");
+          if(month){date.setUTCDate(1);date.setUTCMonth(date.getUTCMonth()-i);}else date.setUTCDate(date.getUTCDate()-i);
+          var day=date.toISOString().slice(0,10);
+          var x=data.series.find(s=>s.kind===period.value&&s.d===day)||{};
+          rows.push([month?day.slice(0,7):day,x.views||0,x.sales||0,moneyPaise(x.net),moneyPaise(x.ad)]);
+        }
+        table(report,["Period","Views","Sales","Sales share","Ads"],rows);
+      };period.onchange();
+      box.append(uiEl("h3","Verified advertising reports","font-bold"));
+      var ads=uiEl("div","No verified reports yet.","overflow-auto");box.append(ads);
+      if(data.reports.length)table(ads,["Month","Gross","Your share","Platform"],data.reports.map(x=>[x.report_month.slice(0,7),moneyPaise(x.gross),moneyPaise(x.share),moneyPaise(x.platform)]));
+    }else if(mode==="queue"){
+      var queue=await communityCall("queue");
+      if(!queue.length)box.append(uiEl("p","No comments to review."));
+      queue.forEach(function(row){
+        var card=uiEl("article",undefined,"border p-3 rounded-xl space-y-2");
+        card.append(uiEl("strong",row.title),uiEl("p",row.body),uiEl("p",row.visible?"Published":"Pending review","text-xs font-bold"));
+        function review(op){return async function(){
+          if(await communityWrite(op,{target:row.member,nid:row.note,extra:row.posted}))openCommunity("queue");
+        };}
+        if(!row.visible && row.member!==acc.id)card.append(uiAction("Approve",review("allow")));
+        card.append(uiAction("Remove",review("remove")));box.append(card);
+      });
+    }else{
+      var stats=communityData.notes[note.id]||{},params={nid:note.id};
+      box.append(uiEl("p",(stats.likes||0)+" likes · "+(stats.rating||"–")+" / 5 · "+(stats.votes||0)+" ratings","text-indigo-700 font-bold"));
+      if(!acc)box.append(uiAction("Log in to participate",()=>{dialog.close();openCreatorAuthModal();}));
+      else if(acc.id!==note.creator_id){
+        async function send(op,val){
+          if(await communityWrite(op,{nid:note.id,val:val}) && box.isConnected){
+            if(op==="comment")alert(val?"Comment sent for review.":"Comment removed.");
+            openCommunity("feedback",note);
+          }
+        }
+        var rating=uiEl("select",undefined,"border rounded-lg p-2");
+        rating.setAttribute("aria-label","Your rating");rating.add(new Option("No rating","0"));
+        for(var j=1;j<=5;j++)rating.add(new Option(j+" ★",String(j)));
+        rating.value=String(stats.stars||0);
+        var comment=uiEl("textarea",undefined,"block w-full p-3 rounded-lg border");
+        comment.maxLength=500;comment.placeholder="One comment per note. New text replaces your previous comment after submission.";
+        comment.setAttribute("aria-label","Your comment");
+        box.append(uiAction(stats.liked?"Unlike":"♡ Like",()=>send("like",stats.liked?"no":"yes")),rating,uiAction("Save rating",()=>send("stars",rating.value)),comment,
+          uiAction("Submit for review",()=>{if(comment.value.trim().length<2)return alert("Write at least two characters.");return send("comment",comment.value.trim());}),
+          uiAction("Remove my comment",()=>{if(confirm("Remove your comment?"))return send("comment","");}));
+      }
+      var comments=await communityCall("comments",params);
+      box.append(uiEl("h3","Approved comments","font-bold"));
+      if(!comments.length)box.append(uiEl("p","No published comments yet."));
+      comments.forEach(x=>box.append(uiEl("p",x.body,"border-t py-2 whitespace-pre-wrap")));
+    }
+  }catch(e){box.append(uiEl("p",e.message,"text-rose-700"));}finally{loading.remove();}
 }
 
 function triggerManualSearch() {
@@ -5793,7 +6045,7 @@ if (container) container.scrollIntoView({ behavior: "smooth", block: "start" });
 
 function clearNotesSearch() {
 var qInput = document.getElementById("mainNotesSearch");
-if (qInput) { qInput.value = ""; qInput.focus(); }
+if (qInput) { qInput.value = ""; }
 currentActiveSub = "all-sub";
 currentActiveLang = "all-lang";
 currentActiveCategory = "all";
@@ -6531,6 +6783,11 @@ if (googleParams.has("google_error")) {
   history.replaceState({}, "", googleDestination(googleParams.get("shared_note_id"),false));
 }
 var requestedTab = new URLSearchParams(window.location.search).get("tab");
+var requestedChannel=new URLSearchParams(location.search).get("channel");
+if(requestedTab==="notes" && /^[a-f0-9-]{36}$/.test(requestedChannel||"")){
+ currentChannel=requestedChannel;
+ renderChannelHeader();
+}
 if(requestedTab==="notes" && new URLSearchParams(location.search).get("access")==="free")document.getElementById("noteAccess").value="free";
 if (["resume", "notes", "typing", "resizer"].indexOf(requestedTab) !== -1) switchTab(requestedTab);
 renderTypingHistory();

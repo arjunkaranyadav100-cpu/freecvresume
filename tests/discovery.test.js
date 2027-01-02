@@ -23,11 +23,41 @@ test('free, exam and bilingual filters compose and use verified counts and dates
  nodes.noteAccess.value='paid';c.filterMainStudyNotes();assert.deepEqual(visible(),['b']);
  assert.equal(c.normalizeStudySearchText('अर्थशास्त्र!'),'अर्थशास्त्र');
 });
-test('following uses creator IDs scoped to the current local account',()=>{
+test('signed-in follows are server scoped and never leak across accounts',async()=>{
  const {c,nodes,add,visible,account}=setup();
- add('a',0,1);add('b',0,2);nodes.followingOnly.active=true;c.toggleCreatorFollow('a');
+ const calls=[];
+ c.communityData={viewer:'me',channels:{a:{following:false}}};
+ c.communityWrite=async(op,args)=>{
+  calls.push([op,args.target,args.val]);
+  c.communityData.channels[args.target].following=args.val==='yes';
+  c.filterMainStudyNotes();
+ };
+ add('a',0,1);add('b',0,2);nodes.followingOnly.active=true;await c.toggleCreatorFollow('a');
  assert.deepEqual(visible(),['a']);account.id='other';c.filterMainStudyNotes();assert.deepEqual(visible(),[]);
- account.id='me';c.toggleCreatorFollow('a');assert.deepEqual(visible(),[]);
+ account.id='me';await c.toggleCreatorFollow('a');assert.deepEqual(visible(),[]);
+ assert.deepEqual(calls,[['follow','a','yes'],['follow','a','no']]);
+});
+test('guest follows stay local and do not add public followers',()=>{
+ const {c,account,add,nodes,visible}=setup();
+ c.renderChannelHeader=()=>{};
+ account.id='';add('a',0,2);nodes.followingOnly.active=true;c.toggleCreatorFollow('a');
+ assert.deepEqual(visible(),['a']);account.id='signed';c.filterMainStudyNotes();assert.deepEqual(visible(),[]);
+});
+test('channel only shows matching author and respects free filter',()=>{
+ const {c,add,visible}=setup();add('a',0,1);add('b',0,3);add('c',9,9);
+ c.currentChannel='a';c.filterMainStudyNotes();assert.deepEqual(visible(),['a']);
+ c.currentChannel='c';c.filterMainStudyNotes();assert.deepEqual(visible(),[]);
+});
+test('For you prioritizes follows without exposing paid notes',()=>{
+ const {c,nodes,add,visible}=setup();
+ c.getStudentReadingHistory=()=>[];nodes.notesSortSelect.value='personal';
+ c.communityData={viewer:'me',channels:{a:{following:true}}};
+ add('b',0,45);add('a',0,1);add('c',9,99);c.filterMainStudyNotes();
+ assert.deepEqual(visible(),['a','b']);
+});
+test('public channel fallback suppresses contact data',()=>{
+ const {c}=setup();c.getCustomNotesList=()=>[{creator_id:'a',creator:'private@example.org',moderation_status:'approved'}];
+ assert.equal(c.publicName('a'),'Independent creator');
 });
 test('reader and card bookmarks merge and removed items stay removed',()=>{
  const {c,store}=setup();
