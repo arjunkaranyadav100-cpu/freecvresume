@@ -185,6 +185,14 @@ overflow: visible !important; color: #111827 !important;
     <p class="text-sm mt-2 text-indigo-100" lang="hi">भर्ती, परीक्षा, एडमिट कार्ड और रिज़ल्ट की सूचनाएँ</p></div>
     <a class="inline-flex rounded-xl bg-white text-indigo-900 px-4 py-3 font-bold text-sm" href="https://www.sarkariresult.com/" target="_blank" rel="noopener noreferrer">Open SarkariResult.com ↗</a>
   </div>
+  <details id="examFullView" hidden class="bg-white border rounded-2xl overflow-hidden" ontoggle="toggleExamSite(this)">
+    <summary class="cursor-pointer p-4 font-bold text-indigo-800">View full SarkariResult.com here</summary>
+    <div class="flex flex-wrap gap-3 px-4 pb-3 text-xs items-center">
+      <span>External website · If blank, use Open SarkariResult.com above.</span>
+      <button type="button" class="font-bold text-indigo-700" onclick="reloadExamSite()">Reload full site</button>
+    </div>
+    <div id="examEmbed"></div>
+  </details>
   <div class="bg-white border rounded-2xl p-4 space-y-3">
     <h3 class="text-xs font-bold text-slate-600 uppercase tracking-wide">Official portals</h3>
     <div class="flex flex-wrap gap-2 text-xs font-bold text-indigo-800">
@@ -1586,6 +1594,7 @@ async function loadExams(force){
     var data=await r.json();
     if(!data.items?.length)throw Error();
     exams=data.items;
+    if(!examNode("examFullView").open)examNode("examFullView").hidden=!data.fullView;
     var sel=examNode("examSource"),old=sel.value;
     sel.replaceChildren(new Option("All sources",""));
     var sources=Array.from(new Set(exams.map(x=>x.source)));
@@ -1600,7 +1609,21 @@ async function loadExams(force){
     examBusy=false;examNode("examRefresh").disabled=false;renderExams("keep");
   }
 }
+function reloadExamSite(){
+  var frame=document.createElement("iframe");
+  frame.title="SarkariResult.com external website";
+  frame.referrerPolicy="no-referrer";
+  frame.setAttribute("sandbox","allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox");
+  frame.style.cssText="width:100%;height:78vh;border:0;border-top:1px solid #e2e8f0";
+  frame.src="https://www.sarkariresult.com/";
+  examNode("examEmbed").replaceChildren(frame);
+}
+function toggleExamSite(panel){
+  if(panel.open && !panel.hidden)reloadExamSite();
+  else examNode("examEmbed").replaceChildren();
+}
 function activateExamTab(id){
+  if(id!=="results")examNode("examFullView").open=false;
   clearInterval(examTimer);
   if(id==="results"){loadExams(false);examTimer=setInterval(()=>loadExams(true),300000);}
 }

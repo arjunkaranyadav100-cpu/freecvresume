@@ -37,7 +37,7 @@ function extract(html,[source,base,domains]){
     if(/^(read more|click here|view|download|pdf|view details|know more)(\s*→)?$/i.test(title)||!title)
       title=plain(before.split(/<\/(?:li|tr|article)>/i).pop());
     title=title.replace(/^(new\s+|\W*click here (to|for)\s+)/i,"").trim();
-    if(title.length<18 || title.length>360 || !/\d|\.pdf\b/i.test(title+" "+url.split("?")[0].slice(-4)) ||
+    if(title.length<18 || title.length>360 || (!/\d/.test(title) && !/\.pdf$/i.test(url.split("?")[0])) ||
       /tender|quotation|empanelment|privacy|copyright|all rights reserved|disclaimer|annual report|screen reader/i.test(title))continue;
     const category=/result|merit list|selected candidates|score ?card|cut.off|allotment|shortlist/i.test(title)?"Results":
       /admit card|hall ticket|call letter|city intimation|e-call/i.test(title)?"Admit cards":
@@ -46,7 +46,7 @@ function extract(html,[source,base,domains]){
       /exam|test|schedule|corrigendum|notice|notification|interview|candidates|CEN\s|CRP[- ]|UGC|NEET|JEE/i.test(title)?"Notices":null;
     if(!category)continue;
     seen.add(url);items.push({title,url,category,source});
-    if(items.length>=30)break;
+    if(items.length>=(source==="Sarkari Result"?180:45))break;
   }
   return items;
 }
@@ -63,7 +63,12 @@ async function load(source,request){
     for await(const b of response.body){
       size+=b.length;if(size>3500000)throw Error("Size limit");parts.push(b);
     }
-    return extract(Buffer.concat(parts).toString(),[source[0],url,source[2]]);
+    const links=extract(Buffer.concat(parts).toString(),[source[0],url,source[2]]);
+    if(source[0]==="Sarkari Result"){
+      const policy=response.headers.get("content-security-policy")||"";
+      links.embeddable=!response.headers.get("x-frame-options") && !/frame-ancestors/i.test(policy);
+    }
+    return links;
   }
   return [];
 }
@@ -72,8 +77,8 @@ async function updates(){
   if(cache && Date.now()-cache.checked<5*60*1000)return cache;
   if(!inFlight)inFlight=Promise.all(sources.map(s=>load(s,fetch).catch(()=>[]))).then(groups=>{
     const items=[];
-    for(let i=0;i<30;i++)for(const g of groups)if(g[i])items.push(g[i]);
-    return cache={checked:Date.now(),items};
+    for(let i=0;i<Math.max(...groups.map(g=>g.length));i++)for(const g of groups)if(g[i])items.push(g[i]);
+    return cache={checked:Date.now(),items,fullView:groups[0].embeddable===true && groups[0].length>0};
   }).finally(()=>{inFlight=null;});
   return inFlight;
 }

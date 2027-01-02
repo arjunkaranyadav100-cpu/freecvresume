@@ -15,3 +15,9 @@ test("original portal titles have category links without third party scripts",()
  const rows=extract('<script><a href="/test/">Test Recruitment 2026</a></script><a href="/abc/">Bank Clerk Online Form 2026</a><a href="/res/">UPSC Final Result 2026</a>',sources[0]);
  assert.deepEqual(rows.map(x=>x.category),["Jobs & forms","Results"]);
 });
+test("offer embedded source only when frame restrictions are absent",async()=>{
+ for(const headers of [{},{"x-frame-options":"SAMEORIGIN"},{"content-security-policy":"frame-ancestors 'none'"}]){
+  const rows=await load(sources[0],async()=>new Response('<a href="/res/">UPSC Final Result 2026</a>',{headers:{"content-type":"text/html",...headers}}));
+  assert.equal(rows.embeddable,!Object.keys(headers).length);
+ }
+});
