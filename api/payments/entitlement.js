@@ -6,7 +6,22 @@ function htmlEscape(value) {
   })[character]);
 }
 
-function shareHtml(note, price) {
+const {previewInfo,related,sections}=require("../_lib/note-seo");
+
+async function relatedCandidates(){
+  // Optional, bounded lookup. Only return titles and public IDs of readable free notes.
+  const path="/rest/v1/study_notes?select=id,title&moderation_status=eq.approved&price=eq.0&category=neq._chunk&storage_path=not.is.null&order=id.desc&limit=80";
+  try {
+    const r=await fetch(process.env.SUPABASE_URL+path,{
+      headers:{apikey:process.env.SUPABASE_ANON_KEY,Accept:"application/json"},
+      signal:AbortSignal.timeout(1200)
+    });
+    const items=r.ok?await r.json():[];
+    return Array.isArray(items)?items:[];
+  } catch {return [];}
+}
+
+function shareHtml(note, price, candidates) {
   const id = encodeURIComponent(String(note.id));
   const canonical = "https://www.freecvresume.co.in/notes/" + id;
   const title = String(note.title || "Study note").slice(0, 180);
@@ -18,7 +33,9 @@ function shareHtml(note, price) {
     .replace(/<[^>]*>/g, " ").replace(/\r\n/g,"\n").replace(/[\t ]+/g," ").replace(/\n{3,}/g,"\n\n").trim();
   // Free notes expose their stored, creator-authorized text; paid notes expose only a sample.
   const description = readableText.slice(0, price > 0 ? 500 : 12000) || "Creator-provided study material.";
-  const summary = description.replace(/\s+/g," ").slice(0, 180);
+  const info=previewInfo(title,description,language,price);
+  const {summary,seoTitle}=info;
+  const {overview,more}=sections(info,price,related(info,note.id,candidates),htmlEscape);
   const htmlLanguage = /^(hi|hindi|हिंदी|हिन्दी)$/i.test(language) ? "hi" : "en";
   const cta = "/?shared_note_id=" + id;
   const priceLabel = price > 0 ? "₹" + price.toFixed(2) : "Free";
@@ -27,10 +44,12 @@ function shareHtml(note, price) {
     "@context": "https://schema.org", "@type": "CreativeWork", name: title,
     description: summary, author: { "@type": "Person", name: creator },
     url: canonical, inLanguage: language,
+    encodingFormat: "application/pdf", isAccessibleForFree: price===0,
+    ...(info.list.length?{about:info.list.map(name=>({"@type":"Thing",name}))}:{}),
     ...(price > 0 ? { offers: { "@type": "Offer", price: price.toFixed(2), priceCurrency: "INR", url: canonical } } : {})
   }).replace(/</g, "\\u003c");
   return "<!doctype html><html lang=\"" + htmlLanguage + "\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">" +
-    "<title>" + htmlEscape(title) + " | Study Notes | FreeCVResume</title>" +
+    "<title>" + htmlEscape(seoTitle) + "</title>" +
     "<meta name=\"description\" content=\"" + htmlEscape(summary) + "\"><meta name=\"robots\" content=\"index,follow\">" +
     "<link rel=\"canonical\" href=\"" + canonical + "\"><meta property=\"og:type\" content=\"article\">" +
     "<meta property=\"og:url\" content=\"" + canonical + "\"><meta property=\"og:title\" content=\"" + htmlEscape(title) + "\">" +
@@ -42,10 +61,12 @@ function shareHtml(note, price) {
     "h1{line-height:1.2;margin:6px 0 8px}.meta{color:#475569;font-size:14px}.description{white-space:pre-wrap;color:#334155}" +
     ".price{font-weight:900;font-size:20px;margin:24px 0 14px}.cta{display:inline-block;background:#4338ca;color:white;text-decoration:none;font-weight:800;padding:13px 18px;border-radius:12px}" +
     ".notice{color:#64748b;font-size:12px;margin-top:18px}footer{border-top:1px solid #e2e8f0;margin-top:28px;padding-top:18px;font-size:12px;display:flex;gap:14px;flex-wrap:wrap}" +
+    "main{overflow-wrap:anywhere}section,nav{margin-top:22px;padding-top:8px;border-top:1px solid #e2e8f0}h2{font-size:1.2rem;color:#312e81}h3{font-size:1rem}summary{cursor:pointer;color:#3730a3;font-weight:600;padding:10px 0}li{margin:6px 0}ul{padding-left:22px}" +
     "@media(max-width:600px){main{margin:12px;padding:22px;border-radius:18px}.cta{display:block;text-align:center}}" +
     "</style></head><body><main><a class=\"brand\" href=\"/\">FreeCVResume</a><div class=\"tag\">" + htmlEscape(category) + "</div>" +
-    "<h1>" + htmlEscape(title) + "</h1><p class=\"meta\">By " + htmlEscape(creator) + " · " + htmlEscape(subject) + " · " + htmlEscape(language) + "</p>" +
+    "<h1>" + htmlEscape(title) + "</h1><p class=\"meta\">By " + htmlEscape(creator) + " · " + htmlEscape(info.subject?.[0] || subject) + " · " + htmlEscape(info.medium || language) + "</p>" +
     "<p class=\"price\">" + htmlEscape(priceLabel) + "</p><a class=\"cta\" href=\"" + cta + "\">" + htmlEscape(action) + "</a>" +
+    overview + more +
     "<article aria-label=\"" + (price > 0 ? "Public sample" : "Extracted study note text") + "\"><h2>" + (price > 0 ? "Sample preview" : "Study note — available text") + "</h2><p class=\"description\">" + htmlEscape(description) + "</p></article>" +
     "<p class=\"notice\">" + (price > 0 ? "Paid PDFs remain protected. A purchase is verified by the payment server and the private file is delivered only after buyer entitlement is confirmed." : "This is the text available from the creator’s free note. Open the original PDF to view all pages, diagrams and scanned material.") + "</p>" +
     "<footer><a href=\"/study-notes\">All published notes</a><a href=\"/about.html\">About</a><a href=\"/privacy-policy.html\">Privacy</a><a href=\"/terms.html\">Terms</a><a href=\"/contact.html\">Contact</a></footer>" +
@@ -314,7 +335,7 @@ module.exports = async function handler(req, res) {
       res.setHeader("X-Content-Type-Options", "nosniff");
       res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
       res.setHeader("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
-      return res.status(200).send(shareHtml(result.note, result.price));
+      return res.status(200).send(shareHtml(result.note, result.price, await relatedCandidates()));
     } catch (error) {
       console.error("public note share lookup failed", {
         status: Number.isInteger(error && error.status) ? error.status : undefined,

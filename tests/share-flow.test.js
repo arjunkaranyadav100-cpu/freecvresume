@@ -72,7 +72,8 @@ test("public paid-note share is stable, metadata-rich, and never reveals private
   assert.doesNotMatch(res.body, /private-owner|private-note\.pdf|storage_path|supabase\.co\/storage|signedURL/i);
   assert.doesNotMatch(res.body, /<script>alert\(1\)<\/script>/);
   assert.match(res.body, /alert\(1\) text/);
-  assert.equal(urls.length, 2);
+  assert.equal(urls.length, 3);
+  assert.match(urls[2],/select=id,title&moderation_status=eq.approved&price=eq.0&category=neq._chunk&storage_path=not.is.null/);
 });
 
 test("invalid or unapproved share IDs return 404 without revealing note data", async () => {
@@ -297,4 +298,36 @@ test("public note metadata edit is authenticated, owner-scoped and allowlisted",
   }finally{
     if(oldService===undefined) delete process.env.SUPABASE_SERVICE_ROLE_KEY;else process.env.SUPABASE_SERVICE_ROLE_KEY=oldService;
   }
+});
+
+test("geography preview produces useful public metadata and relevant links even with the wrong dropdown",async()=>{
+  const item={...note,title:"geography chapter 5 (1)",category:"upsc",subject:"physics",price:0,
+    content:"•\nPAGE 1\nChapter-5\nNatural vegetation and\nWildlife\nIntroduction\nBiodiversity refers to the variety of living organisms."};
+  const candidate={id:"custom-note-9876543210-abcd",title:"ch.6 geo 9th <Revision>"};
+  global.fetch=async url=>response(200,String(url).includes("select=id,title&")?
+    [item,candidate,{...candidate,id:"../../bad",title:"Geography escape"},{...candidate,id:"custom-note-000000000",title:"Physics"}]:[item]);
+  const res=responseSink();
+  await require("../api/payments/entitlement")(request({share:item.id}),res);
+  assert.equal(res.statusCode,200);
+  assert.match(res.body,/<title>geography chapter 5 – Natural vegetation and Wildlife \| Free English PDF/);
+  assert.match(res.body,/name="description" content="Read geography chapter 5 in English for free. Topics in the preview include Natural vegetation and Wildlife/);
+  assert.match(res.body,/How does the preview define “Biodiversity”/);
+  assert.match(res.body,/href="\/notes\/custom-note-9876543210-abcd">ch.6 geo 9th &lt;Revision&gt;/);
+  assert.doesNotMatch(res.body,/Geography escape|physics/i);
+  const ld=JSON.parse(res.body.match(/application\/ld\+json">(.*?)<\/script>/)[1]);
+  assert.equal(ld.about[0].name,"Natural vegetation and Wildlife");
+  assert.equal(ld.isAccessibleForFree,true);
+});
+test("Hindi chapter metadata respects sample boundaries and survives unavailable recommendations",async()=>{
+  const item={...note,title:"भारतीय संविधान",language:"hindi",content:"अध्याय 1\nमौलिक अधिकार\n"+"क".repeat(510)+"\nChapter 2\nPrivate Topic\nMigration"};
+  global.fetch=async url=>{
+    if(String(url).includes("select=id,title&"))throw Error("offline");
+    return response(200,String(url).includes("study_notes?")?[item]:[{id:item.id,amount_paise:2900,currency:"INR",creator_user_id:item.creator_id,active:true,delivery_ready:true}]);
+  };
+  const res=responseSink();
+  await require("../api/payments/entitlement")(request({share:item.id}),res);
+  assert.equal(res.statusCode,200);
+  assert.match(res.body,/मौलिक अधिकार/);
+  assert.match(res.body,/Paid Hindi PDF/);
+  assert.doesNotMatch(res.body,/Private Topic|Migration/);
 });
