@@ -29,3 +29,10 @@ test("direct article import requires server authentication",async()=>{
  await manual({headers:{},body:{}},{setHeader(){},status(n){code=n;return this},json(){}});
  assert.equal(code,401);
 });
+test("registration and age table distinguish post serials from totals",()=>{
+ const fields=facts("Recruitment",["Opening Date for on-line Registration of Applications with Fee through website www.ibps.in. 01.01.2027\nLast Date of On-line Submission of Applications with Fee through website www.ibps.in. 14.01.2027","Post Name Age as on 01.01.2027 Educational Qualifications 02. Test Officer Minimum: 21 years Maximum: 32 years"]);
+ assert.equal(fields.start.value,"2027-01-01");
+ assert.equal(fields.end.value,"2027-01-14");
+ assert.equal(fields.count,undefined);
+ assert.match(fields.role2.value,/Test Officer · 21–32/);
+});

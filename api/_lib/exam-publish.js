@@ -41,9 +41,9 @@ async function enrich(x){
  try{
   const pages=await download(x);
   if(!pages.some(p=>p.trim().length>60))throw Error("Image only");
-  const article_facts={parsed:true,fields:facts(x.title,pages)};
+  const article_facts={version:2,parsed:true,fields:facts(x.title,pages)};
   const changed=await patch(x,{article_facts,fact_check});
-  return !!changed.length;
+  return !!changed.length && Object.keys(article_facts.fields).length>0;
  }catch{
   await patch(x,{fact_check}).catch(()=>{});
   return false;
@@ -54,8 +54,9 @@ async function tick(){
  const granted=await supabaseAdmin("rpc/claim_exam_refresh",{method:"POST",body:"{}"});
  if(granted!==true)return {started:false};
  const feed=await updates(true);
- const candidates=feed.items.filter(x=>x.updated_at&&isPdf(x)&&(!x.fact_check||Date.now()-Date.parse(x.fact_check)>86400000))
-  .sort((a,b)=>Number(!!a.fact_check)-Number(!!b.fact_check)||Number(b.category==="Jobs & forms")-Number(a.category==="Jobs & forms")||Date.parse(b.first_seen)-Date.parse(a.first_seen));
+ const priority=x=>!x.fact_check?(x.category==="Jobs & forms"?0:2):x.article_facts?.parsed&&x.article_facts.version!==2?1:3;
+ const candidates=feed.items.filter(x=>x.updated_at&&isPdf(x)&&(!x.fact_check||x.article_facts?.parsed&&x.article_facts.version!==2||Date.now()-Date.parse(x.fact_check)>86400000))
+  .sort((a,b)=>priority(a)-priority(b)||(priority(a)===3?Date.parse(a.fact_check)-Date.parse(b.fact_check):Date.parse(b.first_seen)-Date.parse(a.first_seen)));
  const batch=candidates.slice(0,3);
  const processed=await Promise.all(batch.map(enrich));
  return {started:true,listings:feed.items.length,checked:batch.length,enriched:processed.filter(Boolean).length,unavailable:feed.unavailable};
@@ -78,7 +79,7 @@ async function manual(req,res){
   const [x]=await archive([row]);
   if(!x?.updated_at)return error(503,"Could not save the listing.");
   const parsed=pages.some(p=>p.trim().length>60);
-  const changed=await patch(x,{editorial:true,fact_check:new Date().toISOString(),article_facts:{parsed,fields:facts(x.title,pages)}});
+  const changed=await patch(x,{editorial:true,fact_check:new Date().toISOString(),article_facts:{version:2,parsed,fields:facts(x.title,pages)}});
   if(!changed.length)return error(409,"Notice changed. Please refresh.");
   return res.status(200).json({path:"/exam-updates/"+x.slug});
  }catch{return error(503,"Unable to publish the article. Please retry.");}

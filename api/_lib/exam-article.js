@@ -22,6 +22,25 @@ function facts(title,pages=[]){
  }
  [title,...pages].forEach((raw,page)=>{
   const text=raw.replace(/[\t ]+/g," ").slice(0,45000);
+  const flat=text.replace(/\s+/g," ").replace(/on-line/gi,"online");
+  const reference=flat.match(/\bAdvertisement (?:Number|No\.?)\s*:\s*([A-Z0-9./-]{4,40})\b/i);
+  if(reference)add("reference",reference[1],page);
+  for(const m of flat.matchAll(/\b(Opening date for online registration|Last date of online submission) of applications with fee through website www\.ibps\.in\.? (\d{2}\.\d{2}\.20\d{2})/gi))
+   add(/^opening/i.test(m[1])?"start":"end",calendarDate(m[2]),page);
+  const selection=flat.match(/Selection process \(([A-Za-z ,&-]{8,110})\) [A-Za-z]+(?:[ /-]+[A-Za-z]+)? 20\d\d/i);
+  if(selection)add("selection",selection[1]+" (stages vary by post)",page);
+  if(/there is no application fee prescribed/i.test(flat))add("fee","No application fee",page);
+  for(const m of flat.matchAll(/intimation charges payable [^.]{0,10}\d{2}\.\d{2}\.\d{4}.{0,115}?Rs\.\s*([0-9,]+)\/- for each candidate/gi))add("fee","₹"+m[1]+" per candidate, excluding bank charges",page);
+  // Match a role and both age bounds in the same table row. Never treat a serial number as a vacancy count.
+  const table=flat.match(/Post(?: Name)? Age as on (\d{2}\.\d{2}\.20\d{2}) Educational Qualifications/i);
+  if(table && calendarDate(table[1])){
+   for(const m of flat.matchAll(/\b\d{2}\. ([A-Z][A-Za-z &()/-]{2,88}?) Minimum: (\d{2}) years Maximum: (\d{2}) years/gi)){
+    if(+m[2]<15||+m[3]>75||+m[3]<=+m[2])continue;
+    const role=m[1].replace(/--/g,"–");
+    add("role"+page,role+" · "+m[2]+"–"+m[3]+" years on "+date(calendarDate(table[1])),page);
+   }
+  }
+  if(page && /educational qualifications?|essential qualifications?/i.test(flat))add("education"+page,true,page);
   for(const [key,label] of Object.entries(dates)){
    const re=new RegExp("(?:^|[^a-z])(?:"+label+")\\s*[:–-]?\\s*"+datePattern+"(?!\\s*(?:to\\b|[-–]\\s*\\d|and\\b\\s*\\d))","gi");
    for(const m of text.matchAll(re))add(key,calendarDate(m[1]),page);
@@ -49,7 +68,7 @@ function facts(title,pages=[]){
  if(result.start&&result.end&&result.start.value>result.end.value){delete result.start;delete result.end;}
  return result;
 }
-const labels={post:"Post",count:"Advertised vacancies",start:"Registration starts",end:"Application deadline",exam:"Exam date",education:"Education",age:"Age range",fee:"Application fee",pay:"Pay scale",selection:"Selection process"};
+const labels={reference:"Advertisement number",post:"Post",count:"Advertised vacancies",start:"Registration starts",end:"Application deadline",exam:"Exam date",education:"Education",age:"Age range",fee:"Application fee",pay:"Pay scale",selection:"Selection process"};
 function values(x){
  const data=x.article_facts||{};
  return data.parsed?data.fields:facts(x.title);
@@ -72,14 +91,21 @@ function article(x,esc){
  if(f.start)intro+=" Registration is listed from "+date(f.start.value)+".";
  if(f.end)intro+=" The listed closing date is "+date(f.end.value)+".";
  if(f.exam)intro+=" The stated exam date is "+date(f.exam.value)+".";
- const rows=Object.entries(labels).flatMap(([k,label])=>{
+ const roleFields=Object.keys(f).filter(k=>/^role\d+$/.test(k));
+ const extra={};
+ if(jobs){
+  for(const k of roleFields)extra[k]="Post and age on the reference date";
+  for(const k of Object.keys(f).filter(k=>/^education\d+$/.test(k)).slice(0,4))extra[k]="Qualifications";
+ }
+ const rows=Object.entries({...labels,...extra}).flatMap(([k,label])=>{
    const item=f[k];
    if(!item||(!jobs&&["age","pay","fee","count","post","education","selection"].includes(k)))return [];
-   const value=dates[k]?date(item.value):String(item.value);
+   const value=k.startsWith("education")&&item.value===true?"Check degree and experience requirements":dates[k]?date(item.value):String(item.value);
    const evidence=item.page?'<a href="'+esc(x.url)+'#page='+item.page+'">PDF p. '+item.page+'</a>':"Listing";
    return ['<div><dt>'+label+'</dt><dd>'+esc(value)+' <small> · '+evidence+'</small></dd></div>'];
  });
- const unknown=jobs?["count","education","age","fee","end","selection"].filter(k=>!f[k]).map(k=>labels[k].toLowerCase()):[];
+ if(roleFields.length)intro+=" The notice gives separate age requirements by post. Use the row for the position you are applying for.";
+ const unknown=jobs?["count","education","age","fee","end","selection"].filter(k=>!f[k]&&!(k==="age"&&roleFields.length)).map(k=>labels[k].toLowerCase()):[];
  const today=new Date(Date.now()+19800000).toISOString().slice(0,10);
  const closed=f.end&&f.end.value<today;
  return '<p>'+intro+'</p>'+(closed?'<p><strong>The listed deadline has passed. Check the official portal for any extension.</strong></p>':'')+
