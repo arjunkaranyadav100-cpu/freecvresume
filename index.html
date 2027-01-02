@@ -3440,15 +3440,24 @@ if(canvas){canvas.width=0;canvas.height=0;}
 if(worker){try{await ocrWithTimeout(worker.terminate(),5000,"OCR cleanup timed out");}catch(e){}}
 }
 }
+function displayCloudQuota(info){
+var status=document.getElementById("cloudOcrAvailability");
+if(!status)return;
+status.textContent=info?.unlimited?"Admin · No monthly Google OCR limit. Google usage charges may apply.":
+  "Google OCR · "+(info?info.used+" of 30 PDFs used · "+info.remaining+" left":"30 PDFs per account per month")+
+  ". Rescanning the same file counts once. Resets on the 1st (IST). Site budget applies. Local OCR remains available.";
+}
 async function refreshCloudOcrStatus(){
 var button=document.getElementById("cloudOcrButton"), status=document.getElementById("cloudOcrAvailability");
 if(!button||!status)return;
 button.disabled=true;
 try{
-var response=await fetch("/api/ocr",{cache:"no-store",signal:AbortSignal.timeout(8000)});
+var token=sbClient && (await sbClient.auth.getSession()).data?.session?.access_token;
+var response=await fetch("/api/ocr",{cache:"no-store",headers:token?{Authorization:"Bearer "+token}:{},signal:AbortSignal.timeout(8000)});
 var info=await response.json();
 button.disabled=!(response.ok&&info.available===true);
-status.textContent=button.disabled?"Advanced OCR awaits administrator setup. Local OCR is available.":"Advanced OCR available: up to 30 pages per account/month, subject to site quota. Results require review.";
+if(button.disabled)status.textContent="Advanced OCR unavailable. Local OCR is available.";
+else displayCloudQuota(info.quota);
 }catch(e){status.textContent="Advanced OCR availability could not be checked; use local OCR.";}
 }
 async function extractTextViaCloudVision(pdfDoc,maxPages,onProgress,startPage,language){
@@ -3456,6 +3465,8 @@ if(!sbClient)throw new Error("Sign in before using advanced OCR.");
 var auth=await sbClient.auth.getSession();
 var token=auth&&auth.data&&auth.data.session&&auth.data.session.access_token;
 if(!token)throw new Error("Sign in before using advanced OCR.");
+var pdfHash=await getCreatorPdfSha256(lastUploadedPdfBuffer);
+if(!pdfHash)throw new Error("PDF identification failed");
 var first=Math.max(1,Math.min(pdfDoc.numPages,Number(startPage)||1));
 var count=Math.min(5,Math.max(1,Number(maxPages)||1),pdfDoc.numPages-first+1);
 var result={pages:[],failed:[],text:"",lowConfidence:0,requested:count,error:""};
@@ -3476,10 +3487,11 @@ var image=canvas.toDataURL("image/jpeg",0.9).split(",")[1];
 if(image.length>2796204)image=canvas.toDataURL("image/jpeg",0.72).split(",")[1];
 if(image.length>2796204)image=canvas.toDataURL("image/jpeg",0.50).split(",")[1];
 if(!image||image.length>2796204){result.failed.push(pageNo);continue;}
-var response=await fetch("/api/ocr",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+token},body:JSON.stringify({image:image,language:language,consent:true}),signal:AbortSignal.timeout(40000)});
+var response=await fetch("/api/ocr",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+token},body:JSON.stringify({pdfHash:pdfHash,pages:pdfDoc.numPages,page:pageNo,image:image,language:language,consent:true}),signal:AbortSignal.timeout(40000)});
 var data=await response.json();
+if(data.quota)displayCloudQuota(data.quota);
 if(!response.ok){
-result.error=data.code==="OCR_LIMIT"?"Monthly advanced OCR limit reached.":response.status===401?"Sign in with a verified email first.":"Advanced OCR unavailable. Use local OCR or try later.";
+result.error=data.code==="OCR_LIMIT"?"30 PDFs used this month. You can rescan those PDFs or use local OCR.":data.code==="OCR_SITE_LIMIT"?"Site OCR budget reached. Use local OCR.":response.status===401?"Sign in with a verified email first.":"Advanced OCR unavailable. Use local OCR or try later.";
 for(var remaining=idx;remaining<count;remaining++)result.failed.push(first+remaining);
 break;
 }
@@ -3507,7 +3519,7 @@ var st=document.getElementById("pdfSanitizeStatus");
 var draft=document.getElementById("ocrDraft"), status=document.getElementById("ocrReviewStatus");
 var previousDraft=draft.value.trim(), append=document.getElementById("ocrAppendDraft").checked;
 if(previousDraft&&!append&&!confirm("Replace the previous OCR draft? Your public description will not change."))return;
-if(engine==="cloud"&&!confirm("Send the selected PDF page images to Google Cloud Vision for OCR? Only selected pages are sent; monthly limits apply."))return;
+if(engine==="cloud"&&!confirm("Send the selected PDF page images to Google Cloud Vision for OCR? Only selected pages go to Google. This website uses a file fingerprint to count distinct PDFs. Google usage charges may apply."))return;
 resetOcrReview(false);
 if(st) st.classList.remove("hidden");
 document.getElementById("ocrReviewPanel").classList.remove("hidden");

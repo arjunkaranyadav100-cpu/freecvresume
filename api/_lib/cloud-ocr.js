@@ -12,8 +12,8 @@ function validJpeg(image) {
 }
 function createCloudOcrHandler(deps = {}) {
   const authenticate = deps.authenticate || supabaseUser;
-  const reserve = deps.reserve || (async userId => supabaseAdmin("rpc/reserve_cloud_ocr_page", {
-    method:"POST", body:JSON.stringify({p_user:userId})
+  const quota = deps.quota || (async (userId,mode,doc={},month=null) => supabaseAdmin("rpc/cloud_ocr_pdf_quota", {
+    method:"POST", body:JSON.stringify({p_user:userId,p_mode:mode,p_hash:doc.hash||null,p_pages:doc.pages||null,p_month:month})
   }));
   const request = deps.request || fetch;
   const getKey = deps.getKey || (() => (process.env.GOOGLE_VISION_API_KEY || "").trim());
@@ -22,8 +22,8 @@ function createCloudOcrHandler(deps = {}) {
     res.setHeader("Cache-Control","no-store");
     let client;
     try { client = getClient(); } catch (_) { return json(res,503,{available:false,error:"OCR configuration unavailable."}); }
-    if (req.method === "GET") return json(res,200,{available:!!client || !!getKey(), monthly_account_limit:30});
-    if (req.method !== "POST") return json(res,405,{error:"Method not allowed."});
+    if (req.method === "GET" && (!getBearer(req) || (!client && !getKey()))) return json(res,200,{available:!!client || !!getKey(), monthly_pdf_limit:30});
+    if (!["GET","POST"].includes(req.method)) return json(res,405,{error:"Method not allowed."});
     try {
       const key = getKey();
       if (!client && !key) return json(res,503,{error:"Advanced OCR is not configured yet. Use local OCR.",code:"OCR_NOT_CONFIGURED"});
@@ -31,11 +31,23 @@ function createCloudOcrHandler(deps = {}) {
       if (!token) return json(res,401,{error:"Sign in before using advanced OCR."});
       const user = await authenticate(token);
       if (!user || !user.id || user.is_anonymous || !(user.email_confirmed_at || user.confirmed_at)) return json(res,401,{error:"Sign in with a verified email to use advanced OCR."});
+      if (req.method === "GET") return json(res,200,{available:true,quota:await quota(user.id,"status")});
       const body = req.body || {};
+      if (typeof body.pdfHash!=="string" || !/^[0-9a-f]{64}$/.test(body.pdfHash) ||
+          !Number.isSafeInteger(body.pages) || body.pages<1 || body.pages>2147483647 ||
+          !Number.isSafeInteger(body.page) || body.page<1 || body.page>body.pages)
+        return json(res,400,{error:"Select your PDF again and refresh the page."});
+      const doc={hash:body.pdfHash,pages:body.pages};
       if (body.consent !== true || !validJpeg(body.image) || !["auto","hindi","english"].includes(body.language)) return json(res,400,{error:"One valid JPEG page, language and consent are required."});
       const headers = client ? await visionHeaders(client) : {"x-goog-api-key":key};
       // Reserve before any paid provider request. Fail closed, including on retries.
-      if (await reserve(user.id) !== true) return json(res,429,{error:"Advanced OCR monthly limit reached. Use local OCR.",code:"OCR_LIMIT"});
+      const slot=await quota(user.id,"reserve",doc);
+      if (slot?.allowed===false) {
+        const site=slot.reason==="OCR_SITE_LIMIT";
+        return json(res,429,{code:site?"OCR_SITE_LIMIT":"OCR_LIMIT",quota:slot,
+          error:site?"Site OCR budget reached. Use local OCR.":"30 PDFs this month. Rescan a counted PDF or use local OCR."});
+      }
+      if (slot?.allowed!==true || !slot.month) throw Error("Quota unavailable");
       const visionRequest = {image:{content:body.image},features:[{type:"DOCUMENT_TEXT_DETECTION"}]};
       if(body.language !== "auto") visionRequest.imageContext={languageHints:body.language==="hindi"?["hi","en"]:["en"]};
       const response = await request("https://vision.googleapis.com/v1/images:annotate",{
@@ -52,7 +64,8 @@ function createCloudOcrHandler(deps = {}) {
       const text = String(annotation.text || "").slice(0,45000);
       const scores = (Array.isArray(annotation.pages)?annotation.pages:[]).map(p=>p.confidence).filter(v=>typeof v==="number"&&Number.isFinite(v)&&v>=0&&v<=1);
       const confidence=scores.length?Math.round(scores.reduce((a,b)=>a+b,0)/scores.length*100):null;
-      return json(res,200,{text,confidence});
+      const usage=await quota(user.id,"complete",doc,slot.month);
+      return json(res,200,{text,confidence,quota:usage});
     } catch (_) {
       // Never log image bytes, provider errors, credentials, or extracted text.
       return json(res,503,{error:"Advanced OCR unavailable. Please use local OCR or try again later."});
