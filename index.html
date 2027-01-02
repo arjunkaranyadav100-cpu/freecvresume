@@ -165,6 +165,7 @@ overflow: visible !important; color: #111827 !important;
 <button type="button" onclick="switchTab('notes')" id="btn-notes" class="tab-btn flex-1 px-3.5 py-2 text-xs font-bold rounded-xl text-slate-600 cursor-pointer whitespace-nowrap">
 <i class="fa-solid fa-book-open mr-1 text-emerald-600"></i> Study Notes (UPSC/JEE/NEET/SSC)
 </button>
+<button type="button" onclick="switchTab('results')" id="btn-results" class="tab-btn flex-1 px-3.5 py-2 text-xs font-bold rounded-xl text-slate-600 cursor-pointer whitespace-nowrap"><i class="fa-solid fa-bullhorn mr-1"></i> Sarkari Result</button>
 <button type="button" onclick="switchTab('resizer')" id="btn-resizer" class="tab-btn flex-1 px-3.5 py-2 text-xs font-bold rounded-xl text-slate-600 cursor-pointer whitespace-nowrap">
 <i class="fa-solid fa-id-badge mr-1"></i> Photo (20-50KB)
 </button>
@@ -176,6 +177,35 @@ overflow: visible !important; color: #111827 !important;
 </header>
 
 <main class="max-w-7xl mx-auto px-3 sm:px-6 py-6 flex-1 w-full">
+
+<section id="tab-results" class="tab-content hidden space-y-4" aria-labelledby="resultsTitle">
+  <div class="rounded-3xl bg-indigo-950 text-white p-5 sm:p-7 flex flex-wrap gap-4 justify-between items-center">
+    <div><p class="text-xs font-bold uppercase tracking-widest text-indigo-200">FreeCVResume · Exam updates</p>
+    <h2 id="resultsTitle" class="font-black text-2xl sm:text-3xl mt-2">Sarkari Result</h2>
+    <p class="text-sm mt-2 text-indigo-100" lang="hi">भर्ती, परीक्षा, एडमिट कार्ड और रिज़ल्ट की सूचनाएँ</p></div>
+    <a class="inline-flex rounded-xl bg-white text-indigo-900 px-4 py-3 font-bold text-sm" href="https://www.sarkariresult.com/" target="_blank" rel="noopener noreferrer">Open SarkariResult.com ↗</a>
+  </div>
+  <div class="bg-white border rounded-2xl p-4 space-y-3">
+    <h3 class="text-xs font-bold text-slate-600 uppercase tracking-wide">Official portals</h3>
+    <div class="flex flex-wrap gap-2 text-xs font-bold text-indigo-800">
+      <a class="rounded-xl bg-indigo-50 px-4 py-3" href="https://ssc.gov.in/" target="_blank" rel="noopener noreferrer">SSC ↗</a>
+      <a class="rounded-xl bg-indigo-50 px-4 py-3" href="https://www.upsc.gov.in/home/" target="_blank" rel="noopener noreferrer">UPSC ↗</a>
+      <a class="rounded-xl bg-indigo-50 px-4 py-3" href="https://nta.ac.in/" target="_blank" rel="noopener noreferrer">NTA · JEE / NEET ↗</a>
+      <a class="rounded-xl bg-indigo-50 px-4 py-3" href="https://www.ibps.in/" target="_blank" rel="noopener noreferrer">IBPS ↗</a>
+      <a class="rounded-xl bg-indigo-50 px-4 py-3" href="https://www.rrbcdg.gov.in/" target="_blank" rel="noopener noreferrer">Railway ↗</a>
+    </div>
+    <p class="text-xs text-slate-600">Independent notice board. SarkariResult.com is an external site. Verify dates, eligibility and payments on the official portal.</p>
+  </div>
+  <div class="flex gap-2 flex-wrap">
+    <input type="search" id="examSearch" class="min-w-0 flex-1 w-full rounded-xl border px-4 py-3" placeholder="Search exam or post" aria-label="Search notices" oninput="renderExams()">
+    <select id="examSource" class="rounded-xl border bg-white px-3 py-2 text-sm font-bold" aria-label="Notice source" onchange="renderExams()"><option value="">All sources</option></select>
+    <button type="button" id="examRefresh" onclick="loadExams(true)" class="bg-indigo-600 rounded-xl text-white text-sm font-bold px-4 py-3 disabled:opacity-50">Refresh</button>
+  </div>
+  <div id="examCategories" class="flex flex-wrap gap-2"></div>
+  <p id="examStatus" class="text-xs text-slate-600" role="status"></p>
+  <div id="examItems" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
+  <button type="button" id="examMore" hidden class="bg-white border rounded-xl text-indigo-700 font-bold text-sm px-4 py-3" onclick="renderExams(true)">Show more</button>
+</section>
 
 <!-- ==================== TAB 1: AI RESUME BUILDER ==================== -->
 <section id="tab-resume" class="tab-content space-y-6">
@@ -1521,8 +1551,63 @@ btn.innerHTML = "✓ " + (msg || "AI Applied!");
 setTimeout(function() { btn.innerHTML = orig; }, 900);
 }
 
+var exams=[], examCategory="", examLimit=20, lastExamCheck=0, examBusy=false, examTimer, examMessage="";
+function examNode(id){return document.getElementById(id);}
+function renderExams(more){
+  var q=examNode("examSearch").value.trim().toLowerCase(), src=examNode("examSource").value;
+  var matches=exams.filter(x=>(!src||x.source===src) && (x.title+" "+x.source+" "+x.category).toLowerCase().includes(q));
+  var cats=examNode("examCategories");cats.replaceChildren();
+  ["","Results","Admit cards","Jobs & forms","Answer keys","Notices"].forEach(function(cat){
+    var count=matches.filter(x=>!cat||x.category===cat).length;
+    var btn=uiEl("button",(cat||"All")+" ("+count+")","rounded-full py-2 px-3 text-xs font-bold "+(examCategory===cat?"bg-slate-900 text-white":"bg-white border text-slate-700"));
+    btn.type="button";btn.setAttribute("aria-pressed",String(cat===examCategory));
+    btn.onclick=function(){examCategory=cat;renderExams();};cats.append(btn);
+  });
+  var rows=matches.filter(x=>!examCategory||x.category===examCategory);
+  examLimit=more===true?examLimit+20:more==="keep"?examLimit:20;
+  var items=examNode("examItems");items.replaceChildren();
+  rows.slice(0,examLimit).forEach(function(x){
+    var a=uiEl("a",undefined,"block p-4 rounded-2xl bg-white border hover:border-indigo-400 space-y-2 break-words");
+    a.href=x.url;a.target="_blank";a.rel="noopener noreferrer";
+    a.append(uiEl("span",x.source+"  ·  "+x.category+" ↗","text-xs font-bold text-indigo-700"),uiEl("h3",x.title,"font-bold leading-relaxed text-slate-900 text-sm"));
+    items.append(a);
+  });
+  examNode("examMore").hidden=rows.length<=examLimit;
+  examNode("examStatus").textContent=examMessage+(exams.length&&!rows.length?" No matches. Change the filters or search.":"");
+}
+async function loadExams(force){
+  if(examBusy||document.hidden||examNode("tab-results").classList.contains("hidden"))return;
+  if(!force&&Date.now()-lastExamCheck<60000)return;
+  examBusy=true;examNode("examRefresh").disabled=true;
+  examNode("examStatus").textContent="Checking notices…";
+  try{
+    var r=await fetch("/api/exam-updates",{signal:AbortSignal.timeout(14000)});
+    if(!r.ok)throw Error();
+    var data=await r.json();
+    if(!data.items?.length)throw Error();
+    exams=data.items;
+    var sel=examNode("examSource"),old=sel.value;
+    sel.replaceChildren(new Option("All sources",""));
+    var sources=Array.from(new Set(exams.map(x=>x.source)));
+    sources.forEach(s=>sel.add(new Option(s,s)));
+    if(sources.includes(old))sel.value=old;
+    lastExamCheck=Date.now();
+    examMessage="Checked "+new Date(data.checked).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})+" IST · Auto-check every 5 minutes while open. Showing available sources only.";
+    if(!sources.includes("Sarkari Result"))examMessage+=" No listings retrieved from SarkariResult.com.";
+  }catch(e){
+    examMessage=exams.length?"Refresh failed. Showing earlier notices.":"No notices loaded. Use the official portals above or retry.";
+  }finally{
+    examBusy=false;examNode("examRefresh").disabled=false;renderExams("keep");
+  }
+}
+function activateExamTab(id){
+  clearInterval(examTimer);
+  if(id==="results"){loadExams(false);examTimer=setInterval(()=>loadExams(true),300000);}
+}
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)loadExams(false);});
+
 function switchTab(id) {
-var tabs = ["resume", "notes", "resizer", "typing"];
+var tabs = ["resume", "notes", "resizer", "typing", "results"];
 for (var i = 0; i < tabs.length; i++) {
 var sec = document.getElementById("tab-" + tabs[i]);
 var b = document.getElementById("btn-" + tabs[i]);
@@ -1532,12 +1617,13 @@ if (b) b.className = "tab-btn flex-1 px-3.5 py-2 text-xs font-bold rounded-xl te
 var activeSec = document.getElementById("tab-" + id);
 var activeBtn = document.getElementById("btn-" + id);
 if (activeSec) activeSec.classList.remove("hidden");
+activateExamTab(id);
 if (activeBtn) activeBtn.className = "tab-btn flex-1 px-3.5 py-2 text-xs font-bold rounded-xl bg-indigo-600 text-white cursor-pointer whitespace-nowrap";
 }
 /* Mobile-safe navigation: bind immediately and use delegated capture as fallback. */
 window.switchTab = switchTab;
 (function () {
-  var ids = ["resume", "notes", "resizer", "typing"];
+  var ids = ["resume", "notes", "resizer", "typing", "results"];
   ids.forEach(function (id) {
     var button = document.getElementById("btn-" + id);
     if (button && !button.dataset.tabListenerBound) {
@@ -1550,7 +1636,7 @@ window.switchTab = switchTab;
     }
   });
   document.addEventListener("click", function (event) {
-    var target = event.target && event.target.closest ? event.target.closest("#btn-resume, #btn-notes, #btn-resizer, #btn-typing") : null;
+    var target = event.target && event.target.closest ? event.target.closest("#btn-resume, #btn-notes, #btn-resizer, #btn-typing, #btn-results") : null;
     if (!target) return;
     event.preventDefault();
     var id = target.id.replace("btn-", "");
@@ -6801,7 +6887,7 @@ if(requestedTab==="notes" && /^[a-f0-9-]{36}$/.test(requestedChannel||"")){
  renderChannelHeader();
 }
 if(requestedTab==="notes" && new URLSearchParams(location.search).get("access")==="free")document.getElementById("noteAccess").value="free";
-if (["resume", "notes", "typing", "resizer"].indexOf(requestedTab) !== -1) switchTab(requestedTab);
+if (["resume", "notes", "typing", "resizer", "results"].indexOf(requestedTab) !== -1) switchTab(requestedTab);
 renderTypingHistory();
 enhanceStudyNoteCards();
 getUniqueBrowserUserId();
