@@ -549,7 +549,7 @@ class="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-extrabold text-x
 <div id="adminModerationList" class="space-y-2"></div>
 <div id="adminPayoutPanel" class="mt-4 rounded-2xl border-2 border-emerald-300 bg-emerald-50 p-4 space-y-3">
   <div class="flex items-center justify-between gap-2">
-    <div><h3 class="font-black text-emerald-900">💸 Admin Payout Management</h3><p class="text-xs text-emerald-800">Review payout records and record verified manual settlement.</p></div>
+    <div><h3 class="font-black text-emerald-900">💸 Admin Payout Management</h3><p class="text-xs text-emerald-800">Verify settlement before approval. Only the approving admin should transfer once via UPI and record the bank reference here. Check bank history before retrying.</p></div>
     <button type="button" onclick="loadAdminPayouts()" class="rounded-lg bg-emerald-700 text-white text-xs font-bold px-3 py-2">Refresh</button>
   </div>
   <p id="adminPayoutMessage" class="text-xs text-slate-600">Loading payout records…</p>
@@ -576,7 +576,7 @@ class="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-extrabold text-x
 <i class="fa-solid fa-cloud-arrow-up"></i> + Upload New PDF
 </button>
 <button type="button" onclick="openCreatorWalletModal()" class="bg-purple-600 hover:bg-purple-700 text-white text-xs font-extrabold px-3.5 py-2.5 rounded-xl shadow cursor-pointer flex items-center gap-1.5">
-<i class="fa-solid fa-wallet"></i> Payout setup pending
+<i class="fa-solid fa-wallet"></i> Wallet &amp; withdrawals
 </button>
 <button type="button" onclick="logoutCreatorAccount()" class="bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-extrabold px-3 py-2.5 rounded-xl cursor-pointer">
 Logout
@@ -602,9 +602,9 @@ Logout
 <span class="text-[10px] text-slate-600">Sales Share: <strong id="dashSalesEarnings" class="text-emerald-800">₹0.00</strong></span>
 </div>
 <div class="bg-amber-50 border border-amber-200 p-3.5 rounded-2xl">
-<span class="text-[11px] font-bold text-amber-900">Total Wallet Balance</span>
+<span class="text-[11px] font-bold text-amber-900">Lifetime earnings</span>
 <p id="dashGrandTotal" class="text-xl sm:text-2xl font-black text-amber-700 mt-0.5">₹0.00</p>
-<span class="text-[10px] text-emerald-700 font-bold">Not withdrawable until settlement is enabled</span>
+<span class="text-[10px] text-emerald-700 font-bold">Open wallet to request a withdrawal</span>
 </div>
 </div>
 
@@ -1401,7 +1401,7 @@ Ignore the top and bottom 7% of each page during OCR (may omit content near page
 </button>
 </div>
 <h3 class="text-lg font-black text-slate-900 mt-1 mb-1">Your Creator Activity & Uploaded PDFs</h3>
-<p class="text-xs text-slate-500 mb-4">Review your notes and activity. Earnings and payouts will appear only after the relevant revenue or payment integrations are verified:</p>
+<p class="text-xs text-slate-500 mb-4">Lifetime earnings include previous withdrawals. Each new request needs a settlement check.</p>
 
 <div class="grid grid-cols-3 gap-3 text-center mb-4">
 <div class="bg-indigo-50 border border-indigo-100 p-3 rounded-xl">
@@ -1415,9 +1415,9 @@ Ignore the top and bottom 7% of each page during OCR (may omit content near page
 <span class="text-[10px] text-slate-500">Sales: <strong id="walletSalesEarnings">₹0.00</strong></span>
 </div>
 <div class="bg-amber-50 border border-amber-200 p-3 rounded-xl">
-<span class="text-[11px] font-bold text-amber-900">Total Balance</span>
+<span class="text-[11px] font-bold text-amber-900">Lifetime earnings</span>
 <p id="walletGrandTotal" class="text-lg sm:text-xl font-black text-amber-700">₹0.00</p>
-<span class="text-[10px] text-amber-700 font-bold">Payouts not enabled</span>
+<span class="text-[10px] text-amber-700 font-bold">Before withdrawals</span>
 </div>
 </div>
 
@@ -1432,13 +1432,16 @@ Ignore the top and bottom 7% of each page during OCR (may omit content near page
 
 <div class="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-3 text-xs">
 <h4 class="font-extrabold text-slate-800">🏦 Payout account settings</h4>
-<p class="text-[11px] text-slate-600">Save your UPI ID for future payouts. This does not trigger a payment or withdrawal.</p>
+<p class="text-[11px] text-slate-600">Check and save your UPI ID before requesting the full amount. It stays locked while the request is open.</p>
 <div class="flex flex-col sm:flex-row gap-2">
-<input type="text" id="withdrawUpiInput" placeholder="Enter UPI ID (e.g., mobile@ybl)" autocomplete="off" class="flex-1 border border-slate-300 rounded-xl px-3 py-2.5 bg-white font-semibold">
-<button type="button" onclick="saveCreatorPayoutUpi()" class="bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold px-5 py-2.5 rounded-xl shadow cursor-pointer">Save UPI</button>
+<input type="text" id="withdrawUpiInput" placeholder="Enter UPI ID (e.g., mobile@ybl)" maxlength="128" oninput="syncWithdrawalButton()" autocomplete="off" class="flex-1 border border-slate-300 rounded-xl px-3 py-2.5 bg-white font-semibold">
+<button type="button" id="saveUpiButton" disabled onclick="saveCreatorPayoutUpi()" class="disabled:opacity-50 bg-indigo-600 hover:disabled:opacity-50 bg-indigo-700 text-white font-extrabold px-5 py-2.5 rounded-xl shadow cursor-pointer">Save UPI</button>
 </div>
-<p id="walletWithdrawMsg" class="text-[11px] font-bold text-slate-600 hidden"></p>
-<p class="text-[11px] text-amber-700 font-semibold">Withdrawals are disabled until verified payment settlement and server-side payout processing are connected.</p>
+<p role="status" id="walletWithdrawMsg" class="text-[11px] font-bold text-slate-600 hidden"></p>
+<p id="walletReviewAmount" class="font-bold text-sm"></p>
+<p id="walletLatest" class="text-xs text-slate-700 break-words" aria-live="polite"></p>
+<button type="button" id="walletRequest" disabled onclick="requestWalletWithdrawal()" class="w-full rounded-xl text-white bg-emerald-700 py-3 font-bold disabled:opacity-50">Request Withdrawal</button>
+<p class="text-xs text-slate-600">This sends a request for review. An admin checks the settlement and sends the UPI payment manually.</p>
 </div>
 </div>
 </div>
@@ -2202,7 +2205,11 @@ if (profileResult.error) throw profileResult.error;
 var profile = profileResult.data || {};
 var cached = null;
 try { cached = JSON.parse(localStorage.getItem("fcv_active_creator_v5") || "null"); } catch(e) {}
-var upi = upiHint || (cached && cached.email === user.email ? cached.upi : "") || "";
+var upi = upiHint || (cached && cached.id === user.id ? cached.upi : "") || "";
+try {
+var payout=await sbClient.rpc("fcv_payout",{p_action:"status"});
+if(payout.data && payout.data.upi)upi=payout.data.upi;
+} catch(e) { /* Wallet retries independently on open. */ }
 var acc = saveActiveCreatorAccount({
 id:user.id,
 name:profile.display_name || (user.user_metadata && user.user_metadata.full_name) || user.email,
@@ -2314,7 +2321,7 @@ if (signUpResult.data && signUpResult.data.session && signUpResult.data.user) {
 var acc = await loadCreatorProfile(signUpResult.data.user, upi);
 var wallet = getWalletData();
 wallet.upi = upi; wallet.creatorName = acc.name; saveWalletData(wallet);
-try { await sbClient.from("creator_wallets").upsert([{upi:upi,creator_id:acc.id,creator_name:acc.name}],{onConflict:"upi"}); } catch(walletErr) { console.warn("Wallet metadata sync skipped:",walletErr); }
+
 creatorAuthReady = true;
 updateCreatorAuthUI();
 msg.className = "text-[11px] font-bold text-emerald-700";
@@ -2331,16 +2338,7 @@ var hint = "";
 try { hint = localStorage.getItem("fcv_creator_upi_hint_v1_" + email) || ""; } catch(e) {}
 var acc2 = await loadCreatorProfile(signInResult.data.user, hint);
 var w2 = getWalletData();
-if (acc2.upi) {
-try {
-var wRes = await sbClient.from("creator_wallets").select("*").eq("creator_id",acc2.id).maybeSingle();
-if (wRes && wRes.data) {
-w2.adEarnings = Number(wRes.data.ad_earnings || w2.adEarnings);
-w2.sales = wRes.data.sales || w2.sales;
-w2.salesEarnings = Number(wRes.data.sales_earnings || w2.salesEarnings);
-}
-} catch(err) { console.warn("Wallet data could not be refreshed:",err); }
-}
+
 w2.upi = acc2.upi; w2.creatorName = acc2.name; saveWalletData(w2);
 creatorAuthReady = true;
 updateCreatorAuthUI();
@@ -2380,22 +2378,25 @@ var acc=getActiveCreatorAccount();
 if(!panel||!list||!msg||!acc||acc.role!=="admin")return;
 msg.textContent="Loading payout records…";list.innerHTML="";
 try{
-var result=await sbClient.from("payout_requests").select("id,creator_id,upi,amount,status,created_at,payout_reference,processed_at").order("created_at",{ascending:false}).limit(100);
+var result=await sbClient.from("payout_requests").select("id,creator_id,upi,amount,status,created_at,payout_reference,processed_at,settlement_reference,reviewed_by").order("created_at",{ascending:false}).limit(100);
 if(result.error)throw result.error;
 var rows=result.data||[];
 var pending=rows.filter(function(x){return x.status==="pending";}).length;
 msg.textContent=rows.length+" records • "+pending+" pending • latest 100";
-if(!rows.length){msg.textContent="No payout records yet. Withdrawals are currently disabled for creators.";return;}
+if(!rows.length){msg.textContent="No payout records yet.";return;}
 rows.forEach(function(item){
 var card=document.createElement("div");card.className="rounded-xl border border-emerald-100 bg-white p-3 space-y-2";
-var title=document.createElement("p");title.className="font-bold text-sm text-slate-900";title.textContent="₹"+Number(item.amount||0).toFixed(2)+" • "+String(item.status||"pending").toUpperCase();
+var title=document.createElement("p");title.className="font-bold text-sm text-slate-900";title.textContent="#"+item.id+" • ₹"+Number(item.amount||0).toFixed(2)+" • "+String(item.status||"pending").toUpperCase();
 var meta=document.createElement("p");meta.className="text-xs text-slate-600";meta.textContent="Creator ID: "+(item.creator_id||"Not linked")+" • UPI: "+(item.upi||"Not provided");
-var date=document.createElement("p");date.className="text-[11px] text-slate-500";date.textContent="Requested: "+(item.created_at?new Date(item.created_at).toLocaleString():"Unknown")+(item.payout_reference?" • Ref: "+item.payout_reference:"");
+var date=document.createElement("p");date.className="text-[11px] text-slate-500";date.textContent="Requested: "+(item.created_at?new Date(item.created_at).toLocaleString():"Unknown")+(item.settlement_reference?" • Settlement "+item.settlement_reference:"")+(item.payout_reference?" • Ref: "+item.payout_reference:"");
 card.appendChild(title);card.appendChild(meta);card.appendChild(date);
-if(item.status!=="paid"){
+if(item.creator_id!==acc.id && (item.status==="pending" || (item.status==="approved" && item.reviewed_by===acc.id))){
 var actions=document.createElement("div");actions.className="flex flex-wrap gap-2";
 function act(label,cls,status){var b=document.createElement("button");b.type="button";b.className="rounded-lg px-3 py-2 text-xs font-bold text-white "+cls;b.textContent=label;b.addEventListener("click",function(){updateAdminPayout(item,status);});actions.appendChild(b);}
-act("Mark Approved","bg-blue-600","approved");act("Mark Paid","bg-emerald-700","paid");act("Reject","bg-rose-700","rejected");
+if(item.status==="pending"){
+act("Approve after settlement check","bg-blue-600","approved");
+act("Reject","bg-rose-700","rejected");
+}else act("Record completed bank transfer","bg-emerald-700","paid");
 card.appendChild(actions);
 }
 list.appendChild(card);
@@ -2404,13 +2405,17 @@ list.appendChild(card);
 }
 async function updateAdminPayout(item,status){
 var acc=getActiveCreatorAccount();if(!acc||acc.role!=="admin"){alert("Admin permission required.");return;}
-var reference="";
-if(status==="paid"){reference=prompt("Verified bank/UPI transaction reference ID:","");if(reference===null)return;if(!reference.trim()){alert("Payment reference is required before marking Paid.");return;}}
-if(!confirm("Update payout #"+item.id+" to "+status.toUpperCase()+"?"))return;
-var patch={status:status,payout_reference:reference||null,processed_at:new Date().toISOString()};
-var result=await sbClient.from("payout_requests").update(patch).eq("id",item.id);
-if(result.error){alert("Payout update failed: "+result.error.message);return;}
-await loadAdminPayouts();alert("Payout record updated. This only records status; it does not send money.");
+var reference=null;
+if(status!=="rejected"){
+reference=prompt(status==="approved"?"Enter the verified settlement reference for these earnings.":"After confirming transfer success, enter the separate bank transaction ID.");
+if(!reference)return;
+}
+if(!confirm("Record "+status+" for #"+item.id+" (₹"+item.amount+" to "+item.upi+")? This does not transfer money."))return;
+try{
+var result=await sbClient.rpc("fcv_payout",{p_action:status,p_request:item.id,p_reference:reference});
+if(result.error)throw result.error;
+}catch(e){alert("Refresh and check the request before retrying. "+e.message);}
+await loadAdminPayouts();
 }
 async function reportStudyNote(noteId,noteTitle){
 if(!sbClient){alert("Reporting service is temporarily unavailable.");return;}
@@ -2848,7 +2853,7 @@ if (acc && acc.name) {
 if (topTxt) topTxt.innerText = "👑 " + acc.name.split(" ")[0] + " (Dashboard)";
 if (logoutBtn) logoutBtn.style.display = "inline-block";
 if (heroLbl) heroLbl.innerText = "👑 " + acc.name.split(" ")[0] + "'s Dashboard";
-if (walletStatus) walletStatus.innerText = "Logged in: " + acc.name + " (" + acc.upi + ")";
+if (walletStatus) walletStatus.innerText = "Logged in: " + acc.name;
 if (upName) upName.value = acc.name;
 if (upUpi) upUpi.value = acc.upi;
 if (walletBtnHero) walletBtnHero.style.display = "flex";
@@ -3820,12 +3825,7 @@ function saveCustomNotesList(list) { cloudCatalog = deduplicateAndCleanNotesList
 
 function getWalletKeyForActiveCreator() {
 var acc = getActiveCreatorAccount();
-if (acc && acc.email) {
-return "fcv_wallet_user_" + String(acc.email).toLowerCase().trim();
-}
-if (acc && acc.upi) {
-return "fcv_wallet_user_" + String(acc.upi).toLowerCase().trim();
-}
+if (acc && acc.id) return "fcv_wallet_user_" + acc.id;
 return "fcv_creator_wallet_v4";
 }
 
@@ -4442,10 +4442,7 @@ views:newNote.views||0,sales:newNote.sales||0,rating:0
 if(noteWrite&&noteWrite.error)throw new Error("Cloud note details save nahi hue: "+noteWrite.error.message);
 metadataSaved=true;
 newNote.moderation_status=statusToKeep;
-if(upi){
-var walletWrite=await sbClient.from("creator_wallets").upsert([{upi:upi,creator_name:creator,creator_id:authUser.id}],{onConflict:"upi"});
-if(walletWrite&&walletWrite.error)console.warn("Creator wallet sync failed:",walletWrite.error);
-}
+
 if(pdfBuffer){
 var uploadedPdfUrl=await uploadPdfBufferToCloud(newNote,pdfBuffer,true);
 if(!uploadedPdfUrl)throw new Error("PDF Cloud upload/verification fail hua. Note details aur local PDF safe hain; refresh ke baad automatic retry bhi hoga.");
@@ -5436,11 +5433,7 @@ return;
 updateWalletUI();
 updateCreatorAuthUI();
 renderCreatorDashboard();
-var w = getWalletData();
-var upiIn = document.getElementById("withdrawUpiInput");
-if (upiIn) {
-upiIn.value = acc.upi || w.upi || "";
-}
+walletAction("status");
 document.getElementById("creatorWalletModal").style.display = "flex";
 }
 
@@ -5448,25 +5441,63 @@ function closeCreatorWalletModal() {
 document.getElementById("creatorWalletModal").style.display = "none";
 }
 
-async function saveCreatorPayoutUpi() {
-var acc=getActiveCreatorAccount(), input=document.getElementById("withdrawUpiInput"), msg=document.getElementById("walletWithdrawMsg");
-if(!acc||!sbClient){alert("Please sign in first.");return;}
-var upi=String(input&&input.value||"").trim().toLowerCase();
-if(!/^[a-z0-9._-]{2,}@[a-z0-9]{2,}$/i.test(upi)){if(msg){msg.className="text-[11px] font-bold text-rose-700";msg.classList.remove("hidden");msg.textContent="Valid UPI ID enter karein, jaise name@bank."; }return;}
+var withdrawalState=null, walletSequence=0;
+function syncWithdrawalButton(){
+var data=withdrawalState, input=document.getElementById("withdrawUpiInput");
+var locked=!data || data.open;
+input.disabled=locked;
+document.getElementById("saveUpiButton").disabled=locked;
+document.getElementById("walletRequest").disabled=locked || !data.upi || input.value.trim().toLowerCase()!==data.upi || !(data.reviewable_paise>0);
+}
+function saveCreatorPayoutUpi(){return walletAction("save");}
+function requestWalletWithdrawal(){return walletAction("request");}
+async function walletAction(action){
+var acc=getActiveCreatorAccount(), input=document.getElementById("withdrawUpiInput");
+var msg=document.getElementById("walletWithdrawMsg"), amount=document.getElementById("walletReviewAmount"), latest=document.getElementById("walletLatest");
+if(!acc || !acc.id || !sbClient)return;
+var args={p_action:action,p_actor:acc.id}, state=withdrawalState;
+if(action==="status"){
+input.value="";
+amount.textContent=latest.textContent="";
+}else{
+if(!state || state.open || state.owner!==acc.id)return;
+args.p_upi=input.value.trim().toLowerCase();
+if(action==="request"){
+if(!state.upi || args.p_upi!==state.upi || !(state.reviewable_paise>0))return;
+args.p_expected=state.reviewable_paise;
+if(!confirm("Request ₹"+(args.p_expected/100).toFixed(2)+" for "+state.upi+"? An admin will check settlement before sending money."))return;
+}
+}
+var seq=++walletSequence;
+withdrawalState=null;
+syncWithdrawalButton();
+msg.className="text-xs font-bold text-slate-600";
+msg.textContent="Checking wallet…";
 try{
-var result=await sbClient.from("creator_wallets").upsert([{upi:upi,creator_id:acc.id,creator_name:acc.name}],{onConflict:"upi"});
-if(result.error)throw result.error;
-acc.upi=upi;saveActiveCreatorAccount(acc);
-var wallet=getWalletData();wallet.upi=upi;wallet.creatorName=acc.name;saveWalletData(wallet);
-var hintKey="fcv_creator_upi_hint_v1_"+String(acc.email||"").toLowerCase();localStorage.setItem(hintKey,upi);
+var res=await sbClient.rpc("fcv_payout",args);
+if(seq!==walletSequence || (getActiveCreatorAccount()||{}).id!==acc.id)return;
+if(res.error)throw res.error;
+var data=res.data;
+data.owner=acc.id;
+input.value=data.upi || acc.upi || "";
+amount.textContent=data.open?"Request in progress":"Amount for review ₹"+(data.reviewable_paise/100).toFixed(2);
+var labels={pending:"Pending settlement review",approved:"Approved • awaiting manual transfer",paid:"Paid",rejected:"Rejected • contact support"};
+latest.textContent=data.latest_id?"#"+data.latest_id+" • ₹"+Number(data.latest_amount).toFixed(2)+" • "+labels[data.latest_status]+(data.reference?" • "+data.reference:""):"";
+msg.textContent=action==="save"?"UPI saved.":action==="request"?"Request received. Payment is pending.":data.upi?"":"Save your UPI ID to continue.";
+if(data.upi && data.upi!==acc.upi){
+acc.upi=data.upi;
+saveActiveCreatorAccount(acc);
 updateCreatorAuthUI();
-if(msg){msg.className="text-[11px] font-bold text-emerald-700";msg.classList.remove("hidden");msg.textContent="UPI ID securely saved to your creator account.";}
-}catch(err){if(msg){msg.className="text-[11px] font-bold text-rose-700";msg.classList.remove("hidden");msg.textContent="Could not save UPI: "+(err.message||"Please retry.");}}
 }
-async function requestWalletWithdrawal() {
-var msg=document.getElementById("walletWithdrawMsg");
-if(msg){msg.className="text-[11px] font-bold text-amber-700";msg.classList.remove("hidden");msg.textContent="Withdrawals are not enabled yet. No payout request or payment has been created.";}
+withdrawalState=data;
+}catch(e){
+if(seq!==walletSequence || (getActiveCreatorAccount()||{}).id!==acc.id)return;
+if(action==="save")withdrawalState=state;
+msg.className="text-xs font-bold text-rose-700";
+msg.textContent=(e.message||"Wallet unavailable.")+" Reopen the wallet to check the latest status.";
+}finally{if(seq===walletSequence)syncWithdrawalButton();}
 }
+
 
 // =========================================================================
 // SEARCH, CATEGORY, SUBJECT & LANGUAGE FILTERING
