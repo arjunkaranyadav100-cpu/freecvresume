@@ -1,3 +1,4 @@
+const {article}=require("./exam-article");
 const {updates,official,summary,sources}=require("./exam-updates");
 const {read}=require("./exam-archive");
 const host="https://www.freecvresume.co.in",hub="/sarkari-result";
@@ -14,15 +15,20 @@ function valid(x){
 
  return official(x) && Object.hasOwn(guide,x.category) && /^[a-z0-9-]{20,96}$/.test(x.slug);
 }
-function page(route,title,desc,body){
+function page(route,title,desc,body,notice){
  const trail=[["FreeCVResume","/"],["Government Jobs & Exam Updates",hub]];
  if(route!==hub)trail.push([title,route]);
- const schema={"@context":"https://schema.org","@type":"BreadcrumbList",itemListElement:trail.map(([name,p],i)=>({"@type":"ListItem",position:i+1,name,item:host+p}))};
+ let schema={"@context":"https://schema.org","@type":"BreadcrumbList",itemListElement:trail.map(([name,p],i)=>({"@type":"ListItem",position:i+1,name,item:host+p}))};
+ if(notice?.first_seen){
+   const breadcrumb=schema;
+   schema={"@context":"https://schema.org"};
+   schema["@graph"]=[breadcrumb,{"@type":"Article",headline:notice.title,datePublished:notice.first_seen,dateModified:notice.updated_at||notice.first_seen,mainEntityOfPage:host+route,citation:notice.url,author:{"@type":"Organization",name:"FreeCVResume",url:host+"/about.html"}}];
+ }
  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
  <title>${esc(title)} | FreeCVResume</title><meta name="description" content="${esc(desc)}">
  <link rel="canonical" href="${host+route}"><meta property="og:url" content="${host+route}"><meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(desc)}"><meta property="og:type" content="website">
  <script type="application/ld+json">${JSON.stringify(schema).replaceAll("<","\\u003c")}</script>
- <style>*{box-sizing:border-box}body{background:#f5f7fd;color:#152444;font:16px/1.6 system-ui;margin:auto;max-width:920px;padding:20px;overflow-wrap:anywhere}a{color:#4136bd;text-underline-offset:3px}header,nav{display:flex;gap:12px;align-items:center;flex-wrap:wrap}header{justify-content:space-between;padding:8px 0 24px}header a:first-child{font-size:21px;font-weight:850;text-decoration:none}article,section{background:white;border:1px solid #dee4ef;border-radius:18px;padding:clamp(16px,4vw,34px);margin:18px 0}h1,h2{line-height:1.32;margin:10px 0}h1{font-size:clamp(24px,4vw,35px)}nav a,.btn,button{font:600 14px system-ui;cursor:pointer;display:inline-block;padding:12px 14px;background:#e9eaff;border:0;border-radius:10px;text-decoration:none;color:#383199}.btn{background:#453aca;color:white}small,footer{color:#526280}ul{list-style:none;padding:0;margin:0}li{padding:14px 0;border-bottom:1px solid #e3e8f0}li a{display:block;font-weight:600}li:last-child{border:0}footer{font-size:14px}</style></head>
+ <style>dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr));gap:10px}dl div{background:#f3f5ff;padding:14px;border-radius:12px}dt{font-size:13px;color:#534aaa;font-weight:650}dd{margin:4px 0;font-weight:600}dd small{font-weight:400}*{box-sizing:border-box}body{background:#f5f7fd;color:#152444;font:16px/1.6 system-ui;margin:auto;max-width:920px;padding:20px;overflow-wrap:anywhere}a{color:#4136bd;text-underline-offset:3px}header,nav{display:flex;gap:12px;align-items:center;flex-wrap:wrap}header{justify-content:space-between;padding:8px 0 24px}header a:first-child{font-size:21px;font-weight:850;text-decoration:none}article,section{background:white;border:1px solid #dee4ef;border-radius:18px;padding:clamp(16px,4vw,34px);margin:18px 0}h1,h2{line-height:1.32;margin:10px 0}h1{font-size:clamp(24px,4vw,35px)}nav a,.btn,button{font:600 14px system-ui;cursor:pointer;display:inline-block;padding:12px 14px;background:#e9eaff;border:0;border-radius:10px;text-decoration:none;color:#383199}.btn{background:#453aca;color:white}small,footer{color:#526280}ul{list-style:none;padding:0;margin:0}li{padding:14px 0;border-bottom:1px solid #e3e8f0}li a{display:block;font-weight:600}li:last-child{border:0}footer{font-size:14px}</style></head>
  <body><header><a href="/">FreeCVResume</a><a href="/sarkari-result.html">Search & filter · खोजें</a></header><main>${body}</main>
  <footer>Independent directory · सरकारी वेबसाइट नहीं है। आवेदन, फीस और तारीख की पुष्टि संबंधित विभाग की वेबसाइट पर करें।</footer></body></html>`;
 }
@@ -42,23 +48,23 @@ function detail(x,related){
  const date=x.first_seen?new Date(x.first_seen).toLocaleDateString("en-IN",{timeZone:"Asia/Kolkata",dateStyle:"medium"}):"";
  return page(path(x),x.title,x.title.slice(0,105)+" · "+hi+" · "+x.source+" — Source link and verification checklist.",
  `<a href="${hub}">← All exam updates</a><article><small>${esc(x.category)} · ${hi}</small><h1>${esc(x.title)}</h1>
- <p>${esc(summary(x))}</p>
+ ${article(x,esc)}
  <p>Source · ${esc(x.source)} ${date?" · First listed here "+date:""}</p>
  <nav><a class="btn" href="${esc(x.url)}" rel="noreferrer">Open source · सूचना देखें ↗</a>
  ${authority?`<a href="${authority[1]}">${authority[0]} website ↗</a>`:""}</nav>
  <p>Listings may expire. Check the latest notice before acting.</p><h2>What to check · क्या जाँचें</h2><p lang="hi">${hindi}</p><p>${en}</p>
  <nav><button onclick="navigator.clipboard.writeText(location.origin+location.pathname).then(()=>this.textContent='Copied ✓').catch(()=>prompt('Copy link',location.href))">Copy link</button><a rel="noreferrer" href="https://wa.me/?text=${encodeURIComponent(x.title+" "+link)}">Share on WhatsApp</a></nav></article>
- ${related.length?"<section><h2>Related updates · अन्य सूचनाएँ</h2>"+list(related)+"</section>":""}`);
+ ${related.length?"<section><h2>Related updates · अन्य सूचनाएँ</h2>"+list(related)+"</section>":""}`,x);
 }
 function xml(rows){
- return '<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+rows.map(x=>'<url><loc>'+host+path(x)+'</loc></url>').join("")+'</urlset>';
+ return '<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+rows.map(x=>'<url><loc>'+host+path(x)+'</loc>'+(x.updated_at?'<lastmod>'+new Date(x.updated_at).toISOString()+'</lastmod>':'')+'</url>').join("")+'</urlset>';
 }
 async function handler(req,res){
  const {examPage,slug}=req.query;
  res.setHeader("X-Content-Type-Options","nosniff");
  function send(code,body,type="text/html"){
   res.setHeader("Content-Type",type+"; charset=utf-8");
-  res.setHeader("Cache-Control",code===200?"public, max-age=30, s-maxage=300, stale-while-revalidate=60":"no-store");
+  res.setHeader("Cache-Control",code===200?"public, max-age=30, s-maxage=60, stale-while-revalidate=10":"no-store");
   if(code!==200)res.setHeader("X-Robots-Tag","noindex");
   res.status(code);return res.end(req.method==="HEAD"?"":body);
  }
@@ -78,6 +84,10 @@ async function handler(req,res){
   if(!["hub","xml"].includes(examPage))return missing();
   let rows=(await updates()).items.filter(x=>x.first_seen&&valid(x));
   if(!rows.length)rows=(await read("source=in.("+sources.map(s=>s[0]).join(",")+")&order=first_seen.desc,id&limit=250")).filter(valid);
+  if(examPage==="xml"){
+   const saved=await read("source=in.("+sources.map(s=>s[0]).join(",")+")&order=updated_at.desc,id&limit=1000").catch(()=>[]);
+   rows=[...new Map([...rows,...saved.filter(valid)].map(x=>[x.id,x])).values()];
+  }
   if(rows.length)return examPage==="xml"?send(200,xml(rows),"application/xml"):send(200,directory(rows));
  }catch{console.warn("Exam page unavailable");}
  return send(503,"Exam updates temporarily unavailable. Please retry shortly.");

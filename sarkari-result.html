@@ -135,14 +135,14 @@ function renderExams(more){
   var items=examNode("examItems");items.replaceChildren();
   rows.slice(0,examLimit).forEach(function(x){
     var a=uiEl("a",undefined,"block p-4 rounded-2xl bg-white border hover:border-indigo-400 space-y-2 break-words");
-    a.href=x.url;a.target="_blank";a.rel="noopener noreferrer";
+    a.href=x.slug?"/exam-updates/"+encodeURIComponent(x.slug):x.url;
     a.append(uiEl("span",x.source+"  ·  "+x.category+" ↗","text-xs font-bold text-indigo-700"),uiEl("h3",x.title,"font-bold leading-relaxed text-slate-900 text-sm"));
     if(x.summary)a.append(uiEl("p",x.summary,"text-xs text-slate-600"));
     var box=uiEl("div",undefined,"space-y-1");
     box.append(a);
     if(x.slug){
-      var link=uiEl("a","Details & share →","block px-4 py-2 text-sm font-semibold text-indigo-700 underline");
-      link.href="/exam-updates/"+encodeURIComponent(x.slug);
+      var link=uiEl("a","Official notice ↗","block px-4 py-2 text-sm font-semibold text-indigo-700 underline");
+      link.href=x.url;link.rel="noopener noreferrer";link.target="_blank";
       box.append(link);
     }
     items.append(box);

@@ -240,6 +240,15 @@ class="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-extrabold text-x
     <div><h3 class="font-black text-rose-900">🛡️ Admin Moderation</h3><p class="text-xs text-rose-800">Review new study notes before public approval.</p></div>
     <button type="button" onclick="loadAdminModeration()" class="rounded-lg bg-rose-700 text-white text-xs font-bold px-3 py-2">Refresh</button>
   </div>
+  <details class="rounded-xl bg-white p-4 space-y-3">
+    <summary class="font-bold cursor-pointer">Publish an official exam notice</summary>
+    <p class="text-xs">For missing updates from SSC, UPSC, NTA, IBPS or Railway. Verify the title and direct official PDF link before publishing. The article goes live immediately.</p>
+    <input id="examAdminTitle" class="w-full border p-2 rounded-xl" maxlength="300" aria-label="Notice title" placeholder="Official notice title">
+    <select id="examAdminCategory" aria-label="Notice category" class="w-full border p-2 rounded-xl"><option>Jobs &amp; forms</option><option>Results</option><option>Admit cards</option><option>Answer keys</option><option>Notices</option></select>
+    <input id="examAdminUrl" type="url" aria-label="Official PDF URL" placeholder="https://… (direct PDF, up to 8 MB)" class="w-full border p-2 rounded-xl">
+    <button type="button" class="rounded-xl bg-indigo-600 text-white px-4 py-2" onclick="publishExamNotice(this)">Publish article</button>
+    <p role="status" id="examAdminStatus"></p>
+  </details>
   <p id="adminModerationMessage" class="text-xs text-slate-600">Loading pending notes…</p>
   <div id="paymentTestFixturePanel" class="mt-3 rounded-xl border border-indigo-300 bg-indigo-50 p-3 space-y-2">
   <div class="font-black text-indigo-900 text-sm">🧪 Preview-only Payment Test</div>
@@ -1532,6 +1541,19 @@ var rr=await sbClient.from("copyright_reports").update({status:status,admin_note
 if(rr.error){alert("Report update failed: "+rr.error.message);return;}
 await loadCopyrightReports();await loadAdminModeration();await syncNotesFromSupabase();
 alert(status==="takedown"?"Note hidden from public listings.":"Report status updated.");
+}
+async function publishExamNotice(btn){
+ const status=document.getElementById("examAdminStatus");
+ btn.disabled=true;status.textContent="Reading the notice…";
+ try{
+  const session=(await sbClient.auth.getSession()).data.session;
+  const get=id=>document.getElementById("examAdmin"+id).value.trim();
+  const response=await fetch("/api/payments/entitlement?examPublish=1",{method:"POST",headers:{"Authorization":"Bearer "+session.access_token,"Content-Type":"application/json"},body:JSON.stringify({title:get("Title"),category:get("Category"),url:get("Url")})});
+  const result=await response.json();
+  if(!response.ok)throw Error(result.error);
+  const a=document.createElement("a");a.href=result.path;a.className="underline";a.textContent="Published · Read article →";status.replaceChildren(a);
+ }catch(e){status.textContent=e.message||"Could not publish.";}
+ finally{btn.disabled=false;}
 }
 async function loadAdminModeration() {
 var panel=document.getElementById("adminModerationPanel"), list=document.getElementById("adminModerationList"), msg=document.getElementById("adminModerationMessage");

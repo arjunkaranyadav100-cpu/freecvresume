@@ -105,8 +105,8 @@ async function load(source,request){
   return [];
 }
 let cache,inFlight;
-async function updates(){
-  if(cache && Date.now()-cache.checked<5*60*1000)return cache;
+async function updates(force=false){
+  if(!force && cache && Date.now()-cache.checked<5*60*1000)return cache;
   if(!inFlight)inFlight=Promise.all(sources.map(s=>load(s,fetch).catch(()=>[]))).then(async groups=>{
     const items=[];
     for(let i=0;i<Math.max(...groups.map(g=>g.length));i++)for(const g of groups)if(g[i])items.push(g[i]);
@@ -117,14 +117,23 @@ async function updates(){
       const allowed=sources.map(s=>s[0]).join(",");
       rows=(await read("source=in.("+allowed+")&order=first_seen.desc,id&limit=200").catch(()=>[])).filter(official);
     }
+    const extra=await read("editorial=eq.true&order=first_seen.desc&limit=100").catch(()=>[]);
+    rows=[...new Map([...rows,...extra.filter(official)].map(x=>[x.id,x])).values()];
+    rows.sort((a,b)=>Date.parse(b.first_seen)-Date.parse(a.first_seen));
     const unavailable=sources.filter((_,i)=>!groups[i].length).map(s=>s[0]);
     return cache={checked:Date.now(),items:rows.map(x=>({...x,summary:summary(x)})),unavailable,archived};
   }).finally(()=>{inFlight=null;});
   return inFlight;
 }
 async function handler(req,res){
-  res.setHeader("Cache-Control","public, max-age=30, s-maxage=300, stale-while-revalidate=60");
+  if(req.query?.refresh==="1"){
+    res.setHeader("Cache-Control","no-store");
+    try{return res.status(200).json(await require("./exam-publish").tick());}
+    catch{return res.status(503).json({error:"Refresh unavailable"});}
+  }
+  res.setHeader("Cache-Control","public, max-age=15, s-maxage=60, stale-while-revalidate=10");
   res.setHeader("X-Content-Type-Options","nosniff");
-  return res.status(200).json(await updates());
+  const feed=await updates();
+  return res.status(200).json({...feed,items:feed.items.map(({article_facts,fact_check,editorial,...item})=>item)});
 }
-module.exports={official,summary,updates,handler,extract,safeURL,sources,load};
+module.exports={permitted,official,summary,updates,handler,extract,safeURL,sources,load};
