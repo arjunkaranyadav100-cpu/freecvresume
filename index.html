@@ -4,14 +4,14 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-<title>Free AI Resume Builder & PDF Resume Editor | FreeCVResume</title>
-<meta name="description" content="Create a resume with editable role templates. Import a PDF or Word resume, update your details, preview your layout and download a PDF.">
+<title>Free Resume Builder – Download PDF or Word | FreeCVResume</title>
+<meta name="description" content="Build a free resume online without signing up. Choose from 12 templates, edit a PDF or Word resume, check your details and download a PDF or DOCX.">
 <link rel="canonical" href="https://www.freecvresume.co.in/">
 <meta property="og:type" content="website">
-<meta property="og:title" content="Free AI Resume Builder & PDF Resume Editor | FreeCVResume">
+<meta property="og:title" content="Free Resume Builder – Download PDF or Word | FreeCVResume">
 <meta property="og:url" content="https://www.freecvresume.co.in/">
-<meta property="og:description" content="Create a resume with editable role templates. Import a PDF or Word resume, update your details, preview your layout and download a PDF.">
-<script type="application/ld+json" id="dynamic-schema-ld">{"@context": "https://schema.org", "@type": "WebApplication", "name": "Free AI Resume Builder & PDF Resume Editor | FreeCVResume", "description": "Create a resume with editable role templates. Import a PDF or Word resume, update your details, preview your layout and download a PDF.", "url": "https://www.freecvresume.co.in/"}</script>
+<meta property="og:description" content="Build a free resume online without signing up. Choose from 12 templates, edit a PDF or Word resume, check your details and download a PDF or DOCX.">
+<script type="application/ld+json" id="dynamic-schema-ld">{"@context": "https://schema.org", "@type": "WebApplication", "name": "Free Resume Builder – Download PDF or Word | FreeCVResume", "description": "Build a free resume online without signing up. Choose from 12 templates, edit a PDF or Word resume, check your details and download a PDF or DOCX.", "url": "https://www.freecvresume.co.in/"}</script>
 <script>
 // Preserve existing share, payment return, Supabase and OAuth links.
 (function(){
@@ -66,7 +66,7 @@ overflow: visible !important; color: #111827 !important;
 #resume-paper p, #resume-paper div { overflow: visible !important; }
 #resume-paper [contenteditable="true"] { outline: none !important; background: transparent !important; }
 }
-</style></head>
+</style><link rel="stylesheet" href="/assets/resume.css"></head>
 <body class="bg-slate-100 text-slate-800 min-h-screen flex flex-col">
 <header class="bg-white shadow-sm xl:sticky top-0 z-50 border-b border-slate-200">
 <div class="max-w-7xl mx-auto px-4 py-3 flex flex-col xl:flex-row justify-between items-center gap-3">
@@ -95,7 +95,7 @@ overflow: visible !important; color: #111827 !important;
 </a>
 
 <nav aria-label="Tools" class="flex flex-wrap justify-center bg-slate-100 p-1.5 rounded-2xl gap-1 w-full xl:w-auto">
-<a href="/" aria-current="page" class="text-center px-3 py-3 text-xs font-bold rounded-xl bg-indigo-600 text-white"><i aria-hidden="true" class="fa-solid fa-file-signature mr-1"></i> AI Resume</a>
+<a href="/" aria-current="page" class="text-center px-3 py-3 text-xs font-bold rounded-xl bg-indigo-600 text-white"><i aria-hidden="true" class="fa-solid fa-file-signature mr-1"></i> Resume</a>
 <a href="/study-notes.html"  class="text-center px-3 py-3 text-xs font-bold rounded-xl text-slate-700 hover:bg-indigo-100"><i aria-hidden="true" class="fa-solid fa-book-open mr-1"></i> Study Notes</a>
 <a href="/photo-resizer.html"  class="text-center px-3 py-3 text-xs font-bold rounded-xl text-slate-700 hover:bg-indigo-100"><i aria-hidden="true" class="fa-solid fa-id-badge mr-1"></i> Photo Resizer</a>
 <a href="/typing-test.html"  class="text-center px-3 py-3 text-xs font-bold rounded-xl text-slate-700 hover:bg-indigo-100"><i aria-hidden="true" class="fa-solid fa-keyboard mr-1"></i> Typing Test</a>
@@ -105,9 +105,12 @@ overflow: visible !important; color: #111827 !important;
 </header>
 
 <main class="max-w-7xl mx-auto px-3 sm:px-6 py-6 flex-1 w-full">
-<h1 class="text-xl font-black mb-3">Free AI Resume Builder</h1>
+<div class="intro"><div><h1>Free Resume Builder</h1>
+<p>Create a resume or update an existing one. Download a text-based PDF or editable Word file without signing up.</p></div>
+<div class="actions"><button id="fresh">Start new resume</button><button id="import">Import PDF or Word</button><button id="choose">Choose template</button></div></div>
 <section id="tab-resume" class="tool-panel space-y-6">
 
+<details id="samples"><summary>Import an existing resume or try a sample by job role</summary>
 <div class="bg-gradient-to-r from-indigo-700 via-indigo-600 to-purple-700 rounded-2xl p-5 text-white shadow-lg grid grid-cols-1 lg:grid-cols-2 gap-4">
 <div class="bg-white/10 border border-white/20 rounded-xl p-4">
 <h2 class="text-sm font-bold mb-1"><i class="fa-solid fa-file-arrow-up text-amber-300 mr-1"></i> Upload &amp; Modify Existing Resume</h2>
@@ -153,51 +156,61 @@ overflow: visible !important; color: #111827 !important;
 </div>
 
 <!-- Template Selector -->
-<div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-200">
-<p class="text-xs font-extrabold uppercase text-slate-600 mb-3">Choose a template</p>
-<div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
-<button type="button" onclick="setTemplate('modern')" id="t-btn-modern" class="p-3 rounded-xl border-2 border-indigo-600 bg-indigo-50 text-left font-bold text-xs transition cursor-pointer">1. Modern ATS Blue</button>
-<button type="button" onclick="setTemplate('dark')" id="t-btn-dark" class="p-3 rounded-xl border-2 border-slate-200 text-left font-bold text-xs transition cursor-pointer">2. Executive Dark Header</button>
-<button type="button" onclick="setTemplate('classic')" id="t-btn-classic" class="p-3 rounded-xl border-2 border-slate-200 text-left font-bold text-xs transition cursor-pointer">3. Classic Corporate Print</button>
-<button type="button" onclick="setTemplate('biodata')" id="t-btn-biodata" class="p-3 rounded-xl border-2 border-slate-200 text-left font-bold text-xs transition cursor-pointer">4. Official Bio-Data Frame</button><button type="button" onclick="setTemplate('ats-minimal')" id="t-btn-ats-minimal" class="p-3 rounded-xl border-2 border-slate-200 text-left font-bold text-xs transition cursor-pointer">5. ATS Minimal</button><button type="button" onclick="setTemplate('ats-clean')" id="t-btn-ats-clean" class="p-3 rounded-xl border-2 border-slate-200 text-left font-bold text-xs transition cursor-pointer">6. ATS Clean</button>
-</div>
-</div>
+</details>
+<div class="workbar"><div class="actions"><button id="undo">Undo</button><button id="redo">Redo</button><button id="check">Check resume</button></div><small id="saved" role="status"></small><button id="clear">Clear draft</button></div>
+<div id="feedback" role="status"></div>
+<details id="gallery"><summary>Templates and style · <span id="current"></span></summary>
+<div id="themes"></div><div class="actions">
+<label>Typeface <select id="font"><option value="">Template default</option><option>Arial</option><option>Georgia</option><option>Verdana</option></select></label>
+<label>Accent <input type="color" id="accent" value="#4338ca"></label>
+<label>Layout <select id="density"><option value="normal">Standard</option><option value="compact">Compact · aim for one page</option><option value="split">Start education on a new page</option></select></label></div>
+<p>Page count depends on content. Use Print for the full design. Direct PDF and Word use a simple reading order. Pale accents use dark ink for readability.</p></details>
+
+
+
+
+
+
+
+
 
 <!-- Editor + Live Preview -->
-<div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+<div id="completion"></div><progress id="meter" max="100"></progress>
+<div id="workspace" class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
 
 <!-- Left Form -->
 <div id="resume-editor-panel" class="lg:col-span-5 bg-white p-5 rounded-2xl shadow-sm border border-slate-200 space-y-3.5">
 <div class="flex justify-between items-center border-b pb-2.5">
 <h3 class="font-extrabold text-sm text-slate-800">Edit Details</h3>
-<button type="button" onclick="aiUpgradeAll(this)" class="bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white text-xs font-extrabold px-3 py-1.5 rounded-lg shadow-sm cursor-pointer">
-<i class="fa-solid fa-wand-magic-sparkles mr-1"></i> Improve Sample Wording
+<button type="button" onclick="if(confirm(&quot;Replace your summary, experience and skills with sample wording?&quot;))aiUpgradeAll(this)" class="bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white text-xs font-extrabold px-3 py-1.5 rounded-lg shadow-sm cursor-pointer">
+<i class="fa-solid fa-wand-magic-sparkles mr-1"></i> Try sample wording
 </button>
 </div>
 
+<div id="steps" class="actions"></div><div class="step">
 <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
 <div>
 <label class="text-[11px] font-bold text-slate-600">Full Name</label>
-<input type="text" id="f-name" oninput="updateCV()" value="YOUR FULL NAME" placeholder="Enter Full Name" class="w-full text-xs border rounded-lg px-2.5 py-2 font-semibold">
+<input type="text" id="f-name" oninput="updateCV()" value="" placeholder="Enter Full Name" class="w-full text-xs border rounded-lg px-2.5 py-2 font-semibold">
 </div>
 <div>
 <label class="text-[11px] font-bold text-slate-600">Target Job Role / Title</label>
-<input type="text" id="f-role" oninput="updateCV()" value="Operations & Administration Executive" placeholder="Ex: Operations Executive" class="w-full text-xs border rounded-lg px-2.5 py-2 font-semibold">
+<input type="text" id="f-role" oninput="updateCV()" value="" placeholder="Ex: Operations Executive" class="w-full text-xs border rounded-lg px-2.5 py-2 font-semibold">
 </div>
 <div>
 <label class="text-[11px] font-bold text-slate-600">Mobile Number</label>
-<input type="text" id="f-phone" oninput="updateCV()" value="+91 98765 43210" placeholder="+91 XXXXX XXXXX" class="w-full text-xs border rounded-lg px-2.5 py-2">
+<input type="text" id="f-phone" oninput="updateCV()" value="" placeholder="+91 XXXXX XXXXX" class="w-full text-xs border rounded-lg px-2.5 py-2">
 </div>
 <div>
 <label class="text-[11px] font-bold text-slate-600">Email ID</label>
-<input type="text" id="f-email" oninput="updateCV()" value="yourname@email.com" placeholder="yourname@email.com" class="w-full text-xs border rounded-lg px-2.5 py-2">
+<input type="text" id="f-email" oninput="updateCV()" value="" placeholder="yourname@email.com" class="w-full text-xs border rounded-lg px-2.5 py-2">
 </div>
 </div>
 
 <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
 <div>
 <label class="text-[11px] font-bold text-slate-600">City & State</label>
-<input type="text" id="f-addr" oninput="updateCV()" value="City, State" placeholder="Ex: New Delhi, India" class="w-full text-xs border rounded-lg px-2.5 py-2">
+<input type="text" id="f-addr" oninput="updateCV()" value="" placeholder="Ex: New Delhi, India" class="w-full text-xs border rounded-lg px-2.5 py-2">
 </div>
 <div class="rounded-xl border border-indigo-200 bg-indigo-50/60 p-3 space-y-2">
 <label for="f-photo-upload" class="block text-[11px] font-extrabold text-slate-700">📷 Resume Photo (Optional)</label>
@@ -211,29 +224,31 @@ overflow: visible !important; color: #111827 !important;
 </div>
 </div>
 
+</div><div class="step">
 <div>
 <div class="flex justify-between items-center mb-1">
 <label class="text-[11px] font-bold text-slate-600">Career Summary / Objective</label>
 <button type="button" onclick="aiRewriteSummary(this)" class="text-[11px] bg-indigo-50 text-indigo-700 hover:bg-indigo-100 font-bold px-2 py-0.5 rounded border border-indigo-200 cursor-pointer">
-<i class="fa-solid fa-wand-magic-sparkles mr-0.5"></i> Rewrite Summary
+<i class="fa-solid fa-wand-magic-sparkles mr-0.5"></i> Sample summary
 </button>
 </div>
-<textarea id="f-summary" oninput="updateCV()" rows="3" class="w-full text-xs border rounded-lg p-2 leading-relaxed">Result-oriented professional with proven expertise in daily operations, inventory management, billing, and MIS reporting. Recognized for maintaining accurate records, streamlining workflows, and delivering fast service in dynamic corporate environments.</textarea>
+<textarea id="f-summary" oninput="updateCV()" rows="3" class="w-full text-xs border rounded-lg p-2 leading-relaxed"></textarea><div id="writer" hidden><button id="polish">Suggest a clearer summary with on-device AI</button>
+<p class="help">English only. Your browser processes the summary on this device. Verify every claim before using it.</p>
+<p id="suggestion" role="status"></p><button id="accept" hidden>Use this suggestion</button></div>
 </div>
 
 <div>
 <div class="flex justify-between items-center mb-1">
 <label class="text-[11px] font-bold text-slate-600">Work Experience & Achievements</label>
 <button type="button" onclick="aiRewriteExp(this)" class="text-[11px] bg-indigo-50 text-indigo-700 hover:bg-indigo-100 font-bold px-2 py-0.5 rounded border border-indigo-200 cursor-pointer">
-<i class="fa-solid fa-wand-magic-sparkles mr-0.5"></i> Rewrite Experience
+<i class="fa-solid fa-wand-magic-sparkles mr-0.5"></i> Sample experience
 </button>
 </div>
-<div class="flex justify-end gap-2 mb-1"><button type="button" onclick="addResumeBullet('f-exp')" class="text-[10px] font-bold bg-emerald-50 text-emerald-700 px-2 py-1 rounded">+ Add experience point</button><button type="button" onclick="removeResumeBullet('f-exp')" class="text-[10px] font-bold bg-rose-50 text-rose-700 px-2 py-1 rounded">− Remove last point</button></div><textarea id="f-exp" oninput="updateCV()" rows="5" class="w-full text-xs border rounded-lg p-2 leading-relaxed">• Operations & Billing Executive: Managed daily inward/outward inventory audits, HHT barcode scanning, and order fulfillment within strict SLA timelines.
-• POS Billing & MIS Management: Processed daily customer invoices with accurate billing and reconciliation practices and maintained stock reconciliation reports on MS Excel.
-• Quality & Team Coordination: Monitored quality compliance, minimized operational losses, and assisted team members with standard operating procedures (SOPs).</textarea>
+<div class="flex justify-end gap-2 mb-1"><button type="button" onclick="addResumeBullet('f-exp')" class="text-[10px] font-bold bg-emerald-50 text-emerald-700 px-2 py-1 rounded">+ Add experience point</button><button type="button" onclick="removeResumeBullet('f-exp')" class="text-[10px] font-bold bg-rose-50 text-rose-700 px-2 py-1 rounded">− Remove last point</button></div><textarea id="f-exp" oninput="updateCV()" rows="5" class="w-full text-xs border rounded-lg p-2 leading-relaxed"></textarea>
 </div>
 
 <!-- Structured Education Builder: separate fields for each qualification -->
+</div><div class="step">
 <div class="bg-slate-50 p-3 sm:p-4 rounded-xl border border-slate-200 space-y-3">
 <div class="flex flex-wrap justify-between items-center gap-2"><label class="text-xs font-extrabold text-slate-800"><i class="fa-solid fa-graduation-cap text-indigo-600 mr-1"></i> Education Details</label><button type="button" onclick="aiRewriteEdu(this)" class="text-[11px] bg-indigo-600 text-white font-bold px-3 py-1.5 rounded-lg cursor-pointer">Format Education</button></div>
 <div class="bg-white border rounded-xl p-3 space-y-2"><p class="text-xs font-extrabold text-indigo-700">Graduation / College</p><div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -241,89 +256,88 @@ overflow: visible !important; color: #111827 !important;
 <div class="bg-white border rounded-xl p-3 space-y-2"><p class="text-xs font-extrabold text-indigo-700">12th / Senior Secondary</p><div class="grid grid-cols-1 sm:grid-cols-2 gap-2"><input id="edu-12-school" oninput="applyEduScores()" placeholder="School name" class="w-full text-xs border rounded-lg px-3 py-2"><input id="edu-12-board" oninput="applyEduScores()" placeholder="Board (CBSE / State Board...)" class="w-full text-xs border rounded-lg px-3 py-2"><input id="edu-12-stream" oninput="applyEduScores()" placeholder="Stream / Subjects" class="w-full text-xs border rounded-lg px-3 py-2"><input id="edu-12-year" oninput="applyEduScores()" placeholder="Passing year" class="w-full text-xs border rounded-lg px-3 py-2"><input id="edu-12-score" oninput="applyEduScores()" placeholder="Percentage / CGPA / Marks" class="w-full text-xs border rounded-lg px-3 py-2 sm:col-span-2"></div></div>
 <div class="bg-white border rounded-xl p-3 space-y-2"><p class="text-xs font-extrabold text-indigo-700">10th / Secondary School</p><div class="grid grid-cols-1 sm:grid-cols-2 gap-2"><input id="edu-10-school" oninput="applyEduScores()" placeholder="School name" class="w-full text-xs border rounded-lg px-3 py-2"><input id="edu-10-board" oninput="applyEduScores()" placeholder="Board (CBSE / State Board...)" class="w-full text-xs border rounded-lg px-3 py-2"><input id="edu-10-year" oninput="applyEduScores()" placeholder="Passing year" class="w-full text-xs border rounded-lg px-3 py-2"><input id="edu-10-score" oninput="applyEduScores()" placeholder="Percentage / CGPA / Marks" class="w-full text-xs border rounded-lg px-3 py-2"></div></div>
 <div><label class="block text-[11px] font-bold text-slate-600 mb-1">Other education / Imported details (optional)</label><textarea id="f-edu" oninput="updateCV()" rows="2" placeholder="Diploma, certificate, additional qualification..." class="w-full text-xs border bg-white rounded-lg p-2 leading-relaxed"></textarea></div><p class="text-[10px] text-slate-500">Leave fields blank if they do not apply. Enter your percentage, CGPA or marks as shown on your certificate.</p></div>
+</div><div class="step">
 <div>
 <div class="flex justify-between items-center mb-1">
 <label class="text-[11px] font-bold text-slate-600">Key & Technical Skills</label>
 <button type="button" onclick="aiRewriteSkills(this)" class="text-[11px] bg-indigo-50 text-indigo-700 hover:bg-indigo-100 font-bold px-2 py-0.5 rounded border border-indigo-200 cursor-pointer">
-<i class="fa-solid fa-wand-magic-sparkles mr-0.5"></i> Rewrite Skills
+<i class="fa-solid fa-wand-magic-sparkles mr-0.5"></i> Sample skills
 </button>
 </div>
-<textarea id="f-skills" oninput="updateCV()" rows="3" class="w-full text-xs border rounded-lg p-2 leading-relaxed">• Core Operations: Billing & Invoicing, Inventory & Stock Audit, Order Fulfillment, Quality Control (QC)
-• Technical & Tools: Advanced MS Excel (VLOOKUP, Pivot Tables, MIS), ERP/WMS Systems, Fast English/Hindi Typing
-• Soft Skills: SLA Time Management, Team Coordination, Analytical Problem Solving, High Attention to Detail</textarea>
+<textarea id="f-skills" oninput="updateCV()" rows="3" class="w-full text-xs border rounded-lg p-2 leading-relaxed"></textarea>
 </div>
 
 <div>
-<label class="text-[11px] font-bold text-slate-600">Personal Details</label><div class="bg-slate-50 border rounded-xl p-3 space-y-2"><div class="flex justify-between items-center"><label class="text-xs font-bold text-slate-700">Projects (Optional)</label><div class="flex gap-2"><button type="button" onclick="addResumeBullet('f-projects')" class="text-[10px] font-bold bg-emerald-50 text-emerald-700 px-2 py-1 rounded">+ Add</button><button type="button" onclick="removeResumeBullet('f-projects')" class="text-[10px] font-bold bg-rose-50 text-rose-700 px-2 py-1 rounded">− Remove</button></div></div><textarea id="f-projects" oninput="updateCV()" rows="3" placeholder="Project name, your role, tools used, outcome..." class="w-full text-xs border rounded-lg p-2 leading-relaxed"></textarea></div>
+<label class="text-[11px] font-bold text-slate-600">Projects and personal details</label><div class="bg-slate-50 border rounded-xl p-3 space-y-2"><div class="flex justify-between items-center"><label class="text-xs font-bold text-slate-700">Projects (Optional)</label><div class="flex gap-2"><button type="button" onclick="addResumeBullet('f-projects')" class="text-[10px] font-bold bg-emerald-50 text-emerald-700 px-2 py-1 rounded">+ Add</button><button type="button" onclick="removeResumeBullet('f-projects')" class="text-[10px] font-bold bg-rose-50 text-rose-700 px-2 py-1 rounded">− Remove</button></div></div><textarea id="f-projects" oninput="updateCV()" rows="3" placeholder="Project name, your role, tools used, outcome..." class="w-full text-xs border rounded-lg p-2 leading-relaxed"></textarea></div>
 <input type="text" id="f-personal" oninput="updateCV()" value="" placeholder="Date of Birth, languages, nationality (only if you want to include them)" class="w-full text-xs border rounded-lg px-2.5 py-2">
 </div>
+<label><input type="checkbox" id="declaration"> Include declaration and signature</label></div>
+<div class="actions"><button id="backstep">Back</button><button id="forward">Next</button><button id="review">Preview</button></div>
 
 <div class="pt-1 space-y-2">
 <button type="button" id="dl-btn" onclick="downloadPDF(this)" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold py-3 rounded-xl shadow-md text-sm transition cursor-pointer">
-<i class="fa-solid fa-file-pdf mr-1"></i> Download Full HD Resume PDF (100% Free)
+Download text PDF
 </button>
 <button type="button" onclick="window.print()" class="w-full bg-slate-800 hover:bg-slate-900 text-white font-bold py-2 rounded-xl text-xs cursor-pointer">
-<i class="fa-solid fa-print mr-1"></i> Direct Print / Save as PDF (Backup)
+Print design / Save as PDF
 </button>
+<button class="word" id="word">Download Word (.docx)</button><p class="help">Direct PDF and Word are text-only. Use Print to include your photo. For Hindi and other scripts, use Print and choose Save as PDF. Disable browser headers and footers.</p>
 </div>
 </div>
 
 <!-- Right Live Editable A4 Paper -->
 <div id="resume-preview-panel" class="lg:col-span-7 bg-slate-200 p-3 sm:p-6 rounded-2xl overflow-x-auto">
-<div class="flex justify-between items-center mb-2"><button type="button" id="mobilePreviewToggleBtn" onclick="toggleResumeMobilePreview()" class="lg:hidden text-xs font-bold bg-indigo-600 text-white px-3 py-2 rounded-lg">Toggle Mobile Preview</button>
-<span class="text-xs font-bold text-slate-600"><i class="fa-solid fa-pen-to-square mr-1"></i> Select text in the preview to edit it directly.</span>
-<button type="button" onclick="downloadPDF(this)" class="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold px-3 py-1.5 rounded-lg shadow cursor-pointer">Save Free PDF</button>
+<div class="flex justify-between items-center mb-2"><button type="button" id="mobilePreviewToggleBtn" onclick="toggleResumeMobilePreview()" class="lg:hidden text-xs font-bold bg-indigo-600 text-white px-3 py-2 rounded-lg">Edit details</button>
+<span class="text-xs font-bold text-slate-600"><i class="fa-solid fa-pen-to-square mr-1"></i> Edit preview text directly. Use the form to change contact details and education.</span>
+<button type="button" onclick="downloadPDF(this)" class="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold px-3 py-1.5 rounded-lg shadow cursor-pointer">Text PDF</button>
 </div>
 
-<div id="resume-paper" class="p-8 shadow-xl rounded-sm space-y-5 bg-white">
+<div id="resume-paper" data-nosnippet class="p-8 shadow-xl rounded-sm space-y-5 bg-white">
 <div id="cv-header" class="border-b-4 border-indigo-600 pb-4 flex justify-between items-center gap-4">
 <div class="flex-1 min-w-0">
-<h2 id="out-name" contenteditable="true" class="text-2xl sm:text-3xl font-extrabold uppercase text-slate-900 tracking-tight">YOUR FULL NAME</h2>
-<p id="out-role" contenteditable="true" class="text-sm font-bold text-indigo-600 mt-1">Operations & Administration Executive</p>
-<p id="out-contact" contenteditable="true" class="text-xs text-slate-600 mt-1">+91 98765 43210 | yourname@email.com | City, State</p>
+<h2 id="out-name" contenteditable="true" class="text-2xl sm:text-3xl font-extrabold uppercase text-slate-900 tracking-tight"></h2>
+<p id="out-role" contenteditable="true" class="text-sm font-bold text-indigo-600 mt-1"></p>
+<p id="out-contact" class="text-xs text-slate-600 mt-1"></p>
 </div>
 <img id="out-photo" src="" alt="Profile" class="hidden w-24 h-28 object-cover rounded-lg border-2 border-slate-300 shrink-0">
 </div>
 
 <div>
 <h2 id="sec-h1" class="text-xs font-extrabold uppercase tracking-wider text-indigo-700 bg-indigo-50 px-2.5 py-1.5 rounded mb-2">Professional Summary</h2>
-<p id="out-summary" contenteditable="true" class="text-xs leading-relaxed text-slate-800">Result-oriented professional with proven expertise in daily operations, inventory management, billing, and MIS reporting. Recognized for maintaining accuracy, streamlining workflows, and delivering fast service in dynamic corporate environments.</p>
+<p id="out-summary" contenteditable="true" class="text-xs leading-relaxed text-slate-800"></p>
 </div>
 
 <div>
-<h2 id="sec-h2" class="text-xs font-extrabold uppercase tracking-wider text-indigo-700 bg-indigo-50 px-2.5 py-1.5 rounded mb-2">Work Experience & Key Achievements</h2>
-<div id="out-exp" contenteditable="true" class="text-xs leading-relaxed text-slate-800 whitespace-pre-line">• Operations & Billing Executive: Managed daily inward/outward inventory audits, HHT barcode scanning, and order fulfillment within strict SLA timelines.
-• POS Billing & MIS Management: Processed daily customer invoices with accurate billing and reconciliation practices and maintained stock reconciliation reports on MS Excel.
-• Quality & Team Coordination: Monitored quality compliance, minimized operational losses, and assisted team members with standard operating procedures (SOPs).</div>
+<h2 id="sec-h2" class="text-xs font-extrabold uppercase tracking-wider text-indigo-700 bg-indigo-50 px-2.5 py-1.5 rounded mb-2">Work Experience</h2>
+<div id="out-exp" contenteditable="true" class="text-xs leading-relaxed text-slate-800 whitespace-pre-line"></div>
 </div>
 
 <div>
-<h2 id="sec-h4" class="text-xs font-extrabold uppercase tracking-wider text-indigo-700 bg-indigo-50 px-2.5 py-1.5 rounded mb-2">Core Competencies & Technical Skills</h2>
-<div id="out-skills" contenteditable="true" class="text-xs leading-relaxed text-slate-800 whitespace-pre-line">• Core Operations: Billing & Invoicing, Inventory & Stock Audit, Order Fulfillment, Quality Control (QC)
-• Technical & Tools: Advanced MS Excel (VLOOKUP, Pivot Tables, MIS), ERP/WMS Systems, Fast English/Hindi Typing
-• Soft Skills: SLA Time Management, Team Coordination, Analytical Problem Solving, High Attention to Detail</div>
+<h2 id="sec-h4" class="text-xs font-extrabold uppercase tracking-wider text-indigo-700 bg-indigo-50 px-2.5 py-1.5 rounded mb-2">Skills</h2>
+<div id="out-skills" contenteditable="true" class="text-xs leading-relaxed text-slate-800 whitespace-pre-line"></div>
 </div>
 
 <div>
-<h2 id="sec-h3" class="text-xs font-extrabold uppercase tracking-wider text-indigo-700 bg-indigo-50 px-2.5 py-1.5 rounded mb-2">Academic Credentials (With Percentage / CGPA)</h2>
-<div id="out-edu" contenteditable="true" class="text-xs leading-relaxed text-slate-800 whitespace-pre-line"></div>
+<h2 id="sec-h3" class="text-xs font-extrabold uppercase tracking-wider text-indigo-700 bg-indigo-50 px-2.5 py-1.5 rounded mb-2">Education</h2>
+<div id="out-edu" class="text-xs leading-relaxed text-slate-800 whitespace-pre-line"></div>
 </div>
 
 <div id="resume-project-section" class="hidden"><h2 id="sec-h6" class="text-xs font-extrabold uppercase tracking-wider text-indigo-700 bg-indigo-50 px-2.5 py-1.5 rounded mb-2">Projects</h2><div id="out-projects" class="text-xs leading-relaxed text-slate-800 whitespace-pre-line"></div></div>
 <div>
-<h2 id="sec-h5" class="text-xs font-extrabold uppercase tracking-wider text-indigo-700 bg-indigo-50 px-2.5 py-1.5 rounded mb-2">Personal Dossier</h2>
-<p id="out-personal" contenteditable="true" class="text-xs leading-relaxed text-slate-800">Date of Birth: DD/MM/YYYY | Languages Known: Hindi & English | Nationality: Indian</p>
+<h2 id="sec-h5" class="text-xs font-extrabold uppercase tracking-wider text-indigo-700 bg-indigo-50 px-2.5 py-1.5 rounded mb-2">Personal Details</h2>
+<p id="out-personal" contenteditable="true" class="text-xs leading-relaxed text-slate-800"></p>
 </div>
 
 <div class="pt-6 border-t border-slate-300 flex justify-between items-end gap-4 text-xs text-slate-700">
-<span contenteditable="true" class="italic flex-1">Declaration: I hereby declare that the details furnished above are true and correct to the best of my knowledge.</span>
-<span id="out-sign" contenteditable="true" class="font-extrabold text-slate-900 shrink-0">(YOUR FULL NAME)</span>
+<span id="statement" contenteditable="true" class="italic flex-1">Declaration: I hereby declare that the details furnished above are true and correct to the best of my knowledge.</span>
+<span id="out-sign" contenteditable="true" class="font-extrabold text-slate-900 shrink-0"></span>
 </div>
 </div>
 </div>
 
 </div>
 
+<aside class="guide"><h2>Choose a resume format</h2><p>Start with a guide or open a template for your application. On a shared device, use Clear draft after downloading.</p><nav aria-label="Resume guides"><a href="/fresher-resume">Fresher Resume for Your First Job</a><a href="/resume-format">Resume Format for PDF and Word</a><a href="/biodata-maker">Free Biodata Maker for Jobs and Marriage</a><a href="/ats-resume-builder">Free ATS Resume Builder with Text PDF</a><a href="/resume-editor">Edit an Existing PDF or Word Resume</a><a href="/resume-in-hindi">हिंदी में रिज़्यूमे कैसे बनाएं</a><a href="/resume-templates">12 Free Resume Templates</a><a href="/resume-checker">Free Resume Checker and Review Checklist</a></nav></aside>
 </section>
 </main>
 <footer class="bg-slate-900 text-slate-400 text-xs py-8 border-t border-slate-800 mt-12">
@@ -348,6 +362,7 @@ overflow: visible !important; color: #111827 !important;
 <p class="text-[11px] text-slate-300">© 2027 FreeCVResume.co.in • All Rights Reserved.</p>
 </div>
 </footer>
+<script defer src="/assets/resume.js"></script>
 <script src="/assets/documents.js"></script>
 <script>
 function flashBtn(btn, msg) {
@@ -382,7 +397,7 @@ if(!editor || !preview) return;
 var previewOnly=editor.classList.contains("hidden");
 if(previewOnly) {
 editor.classList.remove("hidden");
-if(btn) btn.innerText="Toggle Mobile Preview";
+if(btn) btn.innerText="Edit details";
 editor.scrollIntoView({behavior:"smooth",block:"start"});
 } else {
 editor.classList.add("hidden");
@@ -402,7 +417,7 @@ el.value=lines.join("\n"); updateCV();
 }
 
 function updateCV() {
-var name = document.getElementById("f-name").value || "YOUR FULL NAME";
+var name = document.getElementById("f-name").value;
 var role = document.getElementById("f-role").value || "";
 var phone = document.getElementById("f-phone").value || "";
 var email = document.getElementById("f-email").value || "";
@@ -411,7 +426,7 @@ var addr = document.getElementById("f-addr").value || "";
 document.getElementById("out-name").innerText = name;
 document.getElementById("out-sign").innerText = "(" + name + ")";
 document.getElementById("out-role").innerText = role;
-document.getElementById("out-contact").innerText = phone + " | " + email + " | " + addr;
+document.getElementById("out-contact").innerText = [phone,email,addr].filter(Boolean).join(" | ");
 document.getElementById("out-summary").innerText = document.getElementById("f-summary").value;
 document.getElementById("out-exp").innerText = document.getElementById("f-exp").value;
 applyEduScores();
@@ -503,6 +518,7 @@ sk: "• Computer Proficiency: MS Office (Word, Excel), Computer Billing, Hindi 
 var aiCycleIndex = 0;
 
 function applyAIPreset(btn) {
+if(!confirm("Replace the role, summary, experience and skills with examples? Only keep accurate statements.")) return;
 var key = document.getElementById("ai-role").value;
 var p = presets[key] || presets.warehouse;
 document.getElementById("f-role").value = p.role;
@@ -812,6 +828,7 @@ var clean=rawText.replace(/\u00a0/g," ").replace(/[ \t]+/g," ").replace(/ *\n */
 if (clean.length < 20) throw new Error("No readable text found. The PDF may be scanned or password protected.");
 
 // Extract contact details without discarding the remaining resume text.
+if(!resetForImport(true)) return;
 var email=(clean.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i)||[])[0];
 var phones=clean.match(/(?:\+?91[\s-]?)?[6-9]\d{9}/g)||[];
 var phone=phones.length ? phones[0] : "";
@@ -850,52 +867,52 @@ console.error("Old resume import error:",err);
 }
 }
 
-async function downloadPDF(btn) {
-var emailField = document.getElementById("f-email");
-var phoneField = document.getElementById("f-phone");
-var emailValue = emailField ? emailField.value.trim() : "";
-var phoneValue = phoneField ? phoneField.value.trim() : "";
-if (emailValue && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailValue)) {
-alert("Please enter a valid email address before downloading your resume.");
-if (emailField) emailField.focus();
-return;
-}
-if (phoneValue && phoneValue.replace(/\D/g, "").length < 10) {
-alert("Please enter a valid phone number with at least 10 digits.");
-if (phoneField) phoneField.focus();
-return;
-}
-updateCV();
-var targetBtn = btn || document.getElementById("dl-btn");
-var oldText = targetBtn ? targetBtn.innerHTML : "";
-if (targetBtn) targetBtn.innerHTML = "⏳ Downloading PDF...";
 
-var source = document.getElementById("resume-paper");
-var cleanName = (document.getElementById("f-name").value || "Resume").replace(/\s+/g, "_");
 
-await toolLibrary("html2pdf").catch(function(){});
-if (typeof html2pdf === "undefined") {
-window.print();
-if (targetBtn) targetBtn.innerHTML = oldText;
-return;
-}
 
-var opt = {
-margin: [6, 6, 6, 6],
-filename: cleanName + "_FreeCVResume.pdf",
-image: { type: "jpeg", quality: 0.98 },
-html2canvas: { scale: 2, useCORS: true, scrollY: 0, windowWidth: source.scrollWidth },
-jsPDF: { unit: "mm", format: "a4", orientation: "portrait" },
-pagebreak: { mode: ["css", "legacy"], avoid: ["h2", "img", ".resume-section-heading"] }
-};
 
-html2pdf().set(opt).from(source).save().then(function() {
-if (targetBtn) targetBtn.innerHTML = oldText;
-}).catch(function() {
-if (targetBtn) targetBtn.innerHTML = oldText;
-window.print();
-});
-}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 </script>
