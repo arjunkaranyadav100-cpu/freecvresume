@@ -1,8 +1,9 @@
 // Only public notice titles and validated links are returned. Never proxy HTML.
+const robotsParser=require("robots-parser");
 const sources = [
-  ["Sarkari Result","https://www.sarkariresult.com/",["sarkariresult.com"]],
+  ["SSC","https://ssc.gov.in/home/notice-board",["ssc.gov.in"]],
   ["NTA","https://nta.ac.in/",["nta.ac.in","nta.nic.in","cdnbbsr.s3waas.gov.in"]],
-  ["UPSC","https://www.upsc.gov.in/home/",["upsc.gov.in","upsconline.nic.in","cdnbbsr.s3waas.gov.in"]],
+  ["UPSC","https://upsc.gov.in/whats-new",["upsc.gov.in","upsconline.nic.in","cdnbbsr.s3waas.gov.in"]],
   ["IBPS","https://www.ibps.in/",["ibps.in","ibpsonline.ibps.in"]],
   ["Railway","https://www.rrbcdg.gov.in/",["rrbcdg.gov.in","rrbapply.gov.in"]]
 ];
@@ -36,6 +37,11 @@ function extract(html,[source,base,domains]){
     let title=plain(m[2]);
     if(/^(read more|click here|view|download|pdf|view details|know more)(\s*→)?$/i.test(title)||!title)
       title=plain(before.split(/<\/(?:li|tr|article)>/i).pop());
+    // Some boards put the exam title in a table cell before a PDF download.
+    if(/^(?:view|download|pdf|click here|read more)\b.{0,32}$/i.test(title) && /<td\b/i.test(before)){
+      const context=plain(before.split(/<tr\b[^>]*>/i).pop());
+      if(context.length>=18)title=context;
+    }
     title=title.replace(/^(new\s+|\W*click here (to|for)\s+)/i,"").trim();
     if(title.length<18 || title.length>360 || (!/\d/.test(title) && !/\.pdf$/i.test(url.split("?")[0])) ||
       /tender|quotation|empanelment|privacy|copyright|all rights reserved|disclaimer|annual report|screen reader/i.test(title))continue;
@@ -46,15 +52,45 @@ function extract(html,[source,base,domains]){
       /exam|test|schedule|corrigendum|notice|notification|interview|candidates|CEN\s|CRP[- ]|UGC|NEET|JEE/i.test(title)?"Notices":null;
     if(!category)continue;
     seen.add(url);items.push({title,url,category,source});
-    if(items.length>=(source==="Sarkari Result"?180:45))break;
+    if(items.length>=45)break;
   }
   return items;
 }
+function official(x){
+  const source=sources.find(s=>s[0]===x.source);
+  return !!source && safeURL(x.url,source[1],source[2])===x.url;
+}
+const actions={
+  Results:"Check the result stage and roll number before relying on a selection list.",
+  "Admit cards":"Confirm the reporting time, venue and accepted photo ID.",
+  "Jobs & forms":"Check the post code, eligibility and application window before submitting a form.",
+  "Answer keys":"Match question IDs and check the deadline for raising objections.",
+  Notices:"Check the exam session and any changes to the schedule."
+};
+function summary(x){
+  const ref=x.title.match(/\b(?:CEN|CRP|Advt\.?)(?: No\.?)?[- :]+[A-Z0-9][A-Z0-9/-]*\b/i);
+  const exam=x.title.match(/\b(?:NEET|JEE|CUET|UGC[- ]NET|CSIR[- ]NET|GAT-B|SSC CGL|CHSL|NTPC|NDA|CDS|CMAT|SWAYAM|NIFT|NCHM|AISSEE|NCET)\b/i);
+  const topic=ref?.[0]||exam?.[0];
+  return x.source+(topic?" · "+topic:"")+" — "+actions[x.category];
+}
+const agent="FreeCVResume";
+const headers={"User-Agent":agent+" (+https://www.freecvresume.co.in/)"};
+async function permitted(url,request,signal){
+  const rulesURL=new URL("/robots.txt",url).href;
+  const response=await request(rulesURL,{redirect:"manual",signal,headers});
+  if([404,410].includes(response.status))return true;
+  if(!response.ok)return false;
+  const body=await response.text();
+  if(body.length>512000||/<html\b/i.test(body))return false;
+  const rules=robotsParser(rulesURL,body);
+  return rules.isAllowed(url,agent)===true && !(rules.getCrawlDelay(agent)>300);
+}
 async function load(source,request){
   let url=source[1];
-  const signal=AbortSignal.timeout(6500);
+  const signal=AbortSignal.timeout(9000);
   for(let i=0;i<3;i++){
-    const response=await request(url,{redirect:"manual",signal,headers:{Accept:"text/html","User-Agent":"FreeCVResume notice index (+https://www.freecvresume.co.in/)"}});
+    if(!await permitted(url,request,signal))break;
+    const response=await request(url,{redirect:"manual",signal,headers:{...headers,Accept:"text/html"}});
     if([301,302,303,307,308].includes(response.status)){
       url=safeURL(response.headers.get("location"),url,source[2]);if(!url)break;continue;
     }
@@ -64,10 +100,6 @@ async function load(source,request){
       size+=b.length;if(size>3500000)throw Error("Size limit");parts.push(b);
     }
     const links=extract(Buffer.concat(parts).toString(),[source[0],url,source[2]]);
-    if(source[0]==="Sarkari Result"){
-      const policy=response.headers.get("content-security-policy")||"";
-      links.embeddable=!response.headers.get("x-frame-options") && !/frame-ancestors/i.test(policy);
-    }
     return links;
   }
   return [];
@@ -78,7 +110,15 @@ async function updates(){
   if(!inFlight)inFlight=Promise.all(sources.map(s=>load(s,fetch).catch(()=>[]))).then(async groups=>{
     const items=[];
     for(let i=0;i<Math.max(...groups.map(g=>g.length));i++)for(const g of groups)if(g[i])items.push(g[i]);
-    return cache={checked:Date.now(),items:await require("./exam-archive").archive(items),fullView:groups[0].embeddable===true && groups[0].length>0};
+    const {archive,read}=require("./exam-archive");
+    let rows=(await archive(items)).filter(official);
+    const archived=!rows.length;
+    if(archived){
+      const allowed=sources.map(s=>s[0]).join(",");
+      rows=(await read("source=in.("+allowed+")&order=first_seen.desc,id&limit=200").catch(()=>[])).filter(official);
+    }
+    const unavailable=sources.filter((_,i)=>!groups[i].length).map(s=>s[0]);
+    return cache={checked:Date.now(),items:rows.map(x=>({...x,summary:summary(x)})),unavailable,archived};
   }).finally(()=>{inFlight=null;});
   return inFlight;
 }
@@ -87,4 +127,4 @@ async function handler(req,res){
   res.setHeader("X-Content-Type-Options","nosniff");
   return res.status(200).json(await updates());
 }
-module.exports={updates,handler,extract,safeURL,sources,load};
+module.exports={official,summary,updates,handler,extract,safeURL,sources,load};

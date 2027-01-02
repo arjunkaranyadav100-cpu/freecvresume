@@ -1,4 +1,4 @@
-const {updates,safeURL,sources}=require("./exam-updates");
+const {updates,official,summary,sources}=require("./exam-updates");
 const {read}=require("./exam-archive");
 const host="https://www.freecvresume.co.in",hub="/sarkari-result";
 const guide={
@@ -11,11 +11,11 @@ const guide={
 const esc=s=>String(s).replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;");
 const path=x=>"/exam-updates/"+x.slug;
 function valid(x){
- const s=sources.find(a=>a[0]===x.source);
- return s && Object.hasOwn(guide,x.category) && /^[a-z0-9-]{20,96}$/.test(x.slug) && safeURL(x.url,s[1],s[2])===x.url;
+
+ return official(x) && Object.hasOwn(guide,x.category) && /^[a-z0-9-]{20,96}$/.test(x.slug);
 }
 function page(route,title,desc,body){
- const trail=[["FreeCVResume","/"],["Sarkari Result",hub]];
+ const trail=[["FreeCVResume","/"],["Government Jobs & Exam Updates",hub]];
  if(route!==hub)trail.push([title,route]);
  const schema={"@context":"https://schema.org","@type":"BreadcrumbList",itemListElement:trail.map(([name,p],i)=>({"@type":"ListItem",position:i+1,name,item:host+p}))};
  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -23,7 +23,7 @@ function page(route,title,desc,body){
  <link rel="canonical" href="${host+route}"><meta property="og:url" content="${host+route}"><meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(desc)}"><meta property="og:type" content="website">
  <script type="application/ld+json">${JSON.stringify(schema).replaceAll("<","\\u003c")}</script>
  <style>*{box-sizing:border-box}body{background:#f5f7fd;color:#152444;font:16px/1.6 system-ui;margin:auto;max-width:920px;padding:20px;overflow-wrap:anywhere}a{color:#4136bd;text-underline-offset:3px}header,nav{display:flex;gap:12px;align-items:center;flex-wrap:wrap}header{justify-content:space-between;padding:8px 0 24px}header a:first-child{font-size:21px;font-weight:850;text-decoration:none}article,section{background:white;border:1px solid #dee4ef;border-radius:18px;padding:clamp(16px,4vw,34px);margin:18px 0}h1,h2{line-height:1.32;margin:10px 0}h1{font-size:clamp(24px,4vw,35px)}nav a,.btn,button{font:600 14px system-ui;cursor:pointer;display:inline-block;padding:12px 14px;background:#e9eaff;border:0;border-radius:10px;text-decoration:none;color:#383199}.btn{background:#453aca;color:white}small,footer{color:#526280}ul{list-style:none;padding:0;margin:0}li{padding:14px 0;border-bottom:1px solid #e3e8f0}li a{display:block;font-weight:600}li:last-child{border:0}footer{font-size:14px}</style></head>
- <body><header><a href="/">FreeCVResume</a><a href="/?tab=results">Search & filter · खोजें</a></header><main>${body}</main>
+ <body><header><a href="/">FreeCVResume</a><a href="/sarkari-result.html">Search & filter · खोजें</a></header><main>${body}</main>
  <footer>Independent directory · सरकारी वेबसाइट नहीं है। आवेदन, फीस और तारीख की पुष्टि संबंधित विभाग की वेबसाइट पर करें।</footer></body></html>`;
 }
 function list(rows){
@@ -31,19 +31,19 @@ function list(rows){
 }
 function directory(rows){
  const groups=Object.entries(guide).map(([key,[hi]],i)=>({key,hi,i,items:rows.filter(x=>x.category===key)})).filter(g=>g.items.length);
- return page(hub,"Sarkari Result · Jobs, Admit Cards, Answer Keys & Exam Results","सरकारी भर्ती, प्रवेश पत्र, उत्तर कुंजी और परीक्षा परिणाम देखें। Browse exam updates by category with links to source notices.",
- `<h1>Sarkari Result · परीक्षा अपडेट</h1><p>Choose a category to find the source notice and a checklist in Hindi and English. सूचनाएँ स्रोत के अनुसार बदलती हैं।</p>
+ return page(hub,"Government Jobs & Exam Updates · Jobs, Admit Cards, Answer Keys & Exam Results","सरकारी भर्ती, प्रवेश पत्र, उत्तर कुंजी और परीक्षा परिणाम देखें। Browse exam updates by category with links to source notices.",
+ `<h1>Government Jobs & Exam Updates · परीक्षा अपडेट</h1><p>Choose a category to find the source notice and a checklist in Hindi and English. सूचनाएँ स्रोत के अनुसार बदलती हैं।</p>
  <nav>${groups.map(g=>`<a href="#group${g.i}">${g.hi} (${g.items.length})</a>`).join("")}</nav>
  ${groups.map(g=>`<section id="group${g.i}"><h2>${esc(g.key)} · ${g.hi}</h2>${list(g.items)}</section>`).join("")}`);
 }
 function detail(x,related){
  const [hi,en,hindi]=guide[x.category],link=host+path(x);
- const authority=sources.slice(1).find(([name])=>name===x.source) ||
-  sources.slice(1).find(([name])=>new RegExp("\\b"+name+"\\b","i").test(x.title));
+ const authority=sources.find(([name])=>name===x.source);
  const date=x.first_seen?new Date(x.first_seen).toLocaleDateString("en-IN",{timeZone:"Asia/Kolkata",dateStyle:"medium"}):"";
  return page(path(x),x.title,x.title.slice(0,105)+" · "+hi+" · "+x.source+" — Source link and verification checklist.",
  `<a href="${hub}">← All exam updates</a><article><small>${esc(x.category)} · ${hi}</small><h1>${esc(x.title)}</h1>
- <p>Source · ${esc(x.source)} ${x.source==="Sarkari Result"?"(independent listing)":""}${date?" · First listed here "+date:""}</p>
+ <p>${esc(summary(x))}</p>
+ <p>Source · ${esc(x.source)} ${date?" · First listed here "+date:""}</p>
  <nav><a class="btn" href="${esc(x.url)}" rel="noreferrer">Open source · सूचना देखें ↗</a>
  ${authority?`<a href="${authority[1]}">${authority[0]} website ↗</a>`:""}</nav>
  <p>Listings may expire. Check the latest notice before acting.</p><h2>What to check · क्या जाँचें</h2><p lang="hi">${hindi}</p><p>${en}</p>
@@ -67,6 +67,7 @@ async function handler(req,res){
   if(examPage==="detail"){
    if(typeof slug!=="string"||!/^([a-z0-9-]{1,70})-[a-f0-9]{20}$/.test(slug))return missing();
    const [x]=await read("id=eq."+slug.slice(-20));
+   if(x&&!official(x))return send(410,'<a href="/sarkari-result.html">Listing retired · Find official updates</a>');
    if(!x||!valid(x))return missing();
    if(x.slug!==slug){res.setHeader("Location",path(x));return send(301,"");}
    const more=await read("source=eq."+encodeURIComponent(x.source)+"&id=neq."+x.id+"&order=first_seen.desc,id&limit=60").catch(()=>[]);
@@ -76,7 +77,7 @@ async function handler(req,res){
   }
   if(!["hub","xml"].includes(examPage))return missing();
   let rows=(await updates()).items.filter(x=>x.first_seen&&valid(x));
-  if(!rows.length)rows=(await read("order=first_seen.desc,id&limit=300")).filter(valid);
+  if(!rows.length)rows=(await read("source=in.("+sources.map(s=>s[0]).join(",")+")&order=first_seen.desc,id&limit=250")).filter(valid);
   if(rows.length)return examPage==="xml"?send(200,xml(rows),"application/xml"):send(200,directory(rows));
  }catch{console.warn("Exam page unavailable");}
  return send(503,"Exam updates temporarily unavailable. Please retry shortly.");
