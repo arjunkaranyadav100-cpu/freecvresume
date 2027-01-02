@@ -42,7 +42,7 @@ test("only a mature, bound ticket and confirmed user reach the counting RPC",asy
   assert.match(calls[0][1].p_network,/^[0-9a-f]{64}$/);
 });
 test("reader waits for interaction and excludes hidden time",async()=>{
-  const html=require("node:fs").readFileSync("index.html","utf8");
+  const html=require("node:fs").readFileSync("study-notes.html","utf8");
   const source=html.slice(html.indexOf("var stopPdfView"),html.indexOf("async function renderVisualCropped"));
   const note={id:note_id}, actions=[],events={};
   let now=100, tick;

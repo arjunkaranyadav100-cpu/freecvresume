@@ -577,7 +577,7 @@ test("approved free PDF receives a short-lived signed private-storage URL", asyn
 });
 
 test("Android reattachment opens the file picker before any asynchronous cache lookup", () => {
-  const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
+  const html = fs.readFileSync(path.join(__dirname, "..", "study-notes.html"), "utf8");
   const start = html.indexOf("function reattachPaidNotePdf(note)");
   const end = html.indexOf("async function deleteAdminStudyNote", start);
   assert.ok(start >= 0 && end > start);
@@ -589,7 +589,7 @@ test("Android reattachment opens the file picker before any asynchronous cache l
 });
 
 test("free creator PDFs use signed private storage and approval-gated downloads", () => {
-  const html=fs.readFileSync(path.join(__dirname,"..","index.html"),"utf8");
+  const html=fs.readFileSync(path.join(__dirname,"..","study-notes.html"),"utf8");
   const start=html.indexOf("async function uploadPdfBufferToCloud(");
   const end=html.indexOf("async function fetchPdfBufferFromCloud",start);
   assert.ok(start>=0&&end>start);
@@ -715,7 +715,7 @@ test("purchase return paths are bound to a valid note ID and cannot redirect off
 });
 
 test("successful checkout returns to the exact note only after server verification and entitlement checks", () => {
-  const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
+  const html = fs.readFileSync(path.join(__dirname, "..", "study-notes.html"), "utf8");
   const start = html.indexOf("async function openSharedNoteFromUrl()");
   const end = html.indexOf("async function shareCreatorNote", start);
   assert.ok(start >= 0 && end > start);
@@ -1089,7 +1089,7 @@ test("create-order reports an in-flight paid purchase instead of exposing a raci
 });
 
 test("Preview purchase harness creates only one order per fixture before checkout", () => {
-  const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
+  const html = fs.readFileSync(path.join(__dirname, "..", "study-notes.html"), "utf8");
   const start = html.indexOf("async function startRazorpayPreviewTest()");
   const end = html.indexOf("async function cleanupRazorpayPreviewTest()", start);
   assert.ok(start >= 0 && end > start, "Preview test function should exist");
@@ -1183,7 +1183,7 @@ test("Production ledger migration keeps fees separate and makes captured replay 
 });
 
 test("edited browser scripts remain syntactically valid JavaScript", () => {
-  for (const filename of ["index.html", "payment-test-preview.html"]) {
+  for (const filename of ["study-notes.html", "payment-test-preview.html"]) {
     const html = fs.readFileSync(path.join(__dirname, "..", filename), "utf8");
     const scripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)];
     for (const [, attributes, source] of scripts) {
@@ -1232,7 +1232,7 @@ test("a different account cannot finalize another creator's PDF",async()=>{
 });
 
 test("catalog discards stale browser notes and exposes approved notes to a different creator",async()=>{
-  const html=fs.readFileSync(path.join(__dirname,"..","index.html"),"utf8");
+  const html=fs.readFileSync(path.join(__dirname,"..","study-notes.html"),"utf8");
   const source=html.slice(html.indexOf("var catalogSyncGeneration = 0;"),html.indexOf("// =========================================================================\n// UPLOAD, SANITIZE"));
   let saved=[{id:"stale-local"}];
   const rows=[{id:"published",creator_id:"A",moderation_status:"approved"},{id:"pending-A",creator_id:"A",moderation_status:"pending"},{id:"pending-B",creator_id:"B",moderation_status:"pending"}];

@@ -171,7 +171,7 @@ function browserShareContext(overrides = {}) {
     String,
     state
   };
-  const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
+  const html = fs.readFileSync(path.join(__dirname, "..", "study-notes.html"), "utf8");
   const start = html.indexOf("async function shareCreatorNote(");
   const end = html.indexOf("var pdfMemoryCacheMap", start);
   assert.ok(start >= 0 && end > start, "share function should exist in the app script");
@@ -205,7 +205,7 @@ test("creator share rejects non-owner or unapproved notes and has a manual-copy 
 });
 
 test("share page and creator action do not enable ad scripts before policy readiness", () => {
-  const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
+  const html = fs.readFileSync(path.join(__dirname, "..", "study-notes.html"), "utf8");
   const root = path.join(__dirname, "..");
   for (const filename of fs.readdirSync(root).filter(name => name.endsWith(".html") && name !== "payment-test-preview.html")) {
     assert.doesNotMatch(fs.readFileSync(path.join(root, filename), "utf8"), /pagead2\.googlesyndication\.com\/pagead\/js\/adsbygoogle\.js/);
@@ -261,7 +261,7 @@ test("public directory exposes server-rendered links to available notes only", a
   assert.doesNotMatch(res.body,/Inactive paid|private-owner|storage_path/);
 });
 test("public catalog card includes owner share action linked to canonical note", () => {
-  const html=fs.readFileSync(path.join(__dirname,"..","index.html"),"utf8");
+  const html=fs.readFileSync(path.join(__dirname,"..","study-notes.html"),"utf8");
   const cards=html.slice(html.indexOf("function renderCustomNotesCards()"),html.indexOf("function escapeHtml("));
   assert.match(cards,/canonicalNoteLink.*Public PDF page.*isOwner.*custom-share-btn/);
   assert.match(cards,/shareCreatorNote\(encodeURIComponent\(String\(item.id\)\)\)/);

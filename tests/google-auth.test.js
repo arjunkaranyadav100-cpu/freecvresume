@@ -1,5 +1,5 @@
 const test=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm');
-const html=require('fs').readFileSync('index.html','utf8');
+const html=require('fs').readFileSync('study-notes.html','utf8');
 const source=html.slice(html.indexOf('var googleKey ='),html.indexOf('var marketplaceAccountHistory'));
 const id='custom-note-1234567890-abcd';
 function page(step,search,enabled=true){

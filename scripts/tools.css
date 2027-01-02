@@ -1,0 +1,20 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+@layer base {
+  html { -webkit-text-size-adjust:100% }
+  main, main * { min-width:0 }
+  main, footer, dialog { overflow-wrap:anywhere }
+  select, input, textarea, canvas { max-width:100% }
+  a:focus-visible, button:focus-visible { outline:3px solid #818cf8; outline-offset:2px }
+}
+@media(max-width:767px){
+  #cookie-consent { max-height:65dvh; overflow:auto }
+  #cookie-consent .cookie-actions button { flex:1 1 115px }
+  #cookie-consent .cookie-actions { display:flex!important }
+  main :is(input:not([type=range]),select,textarea){font-size:16px!important}
+  #tab-notes .study-quick-actions{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #tab-notes .study-quick-actions button{white-space:normal}
+  #tab-typing select {max-width:100%}
+  footer a{padding-block:6px}
+}

@@ -1,5 +1,5 @@
 const test=require('node:test'), assert=require('node:assert/strict'),vm=require('node:vm');
-const html=require('node:fs').readFileSync(require('node:path').join(__dirname,'../index.html'),'utf8');
+const html=require('node:fs').readFileSync(require('node:path').join(__dirname,'../study-notes.html'),'utf8');
 function setup(){
  const store=new Map(), cards=[], account={id:'me'};
  const nodes={noteAccess:{value:'free'},followingOnly:{getAttribute(){return this.active?'true':'false'}},

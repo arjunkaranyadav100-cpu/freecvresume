@@ -5,11 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Complete Indian & World Geography Notes PDF (भारतीय एवं विश्व भूगोल संपूर्ण नोट्स) | FreeCVResume.co.in</title>
 <meta name="description" content="Complete Indian and World Geography handwritten notes in Hindi. Covers physical geography, rivers, climate, soils, minerals, transport, universe, and continents for SSC, Railway, UPSC, and State PCS exams. 100% Free PDF Download.">
-<meta name="keywords" content="indian geography notes pdf hindi, world geography handwritten notes, physical geography notes ssc cgl, ncert geography notes in hindi, freecvresume study notes">
 <link rel="canonical" href="https://www.freecvresume.co.in/geography-notes.html">
 <!-- Google AdSense Script -->
-<script src="https://cdn.tailwindcss.com"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+<link rel="stylesheet" href="/assets/tools.css">
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 <style>
 body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
@@ -39,7 +38,7 @@ body { background: #ffffff; }
 </div>
 </a>
 <div class="flex items-center gap-2">
-<a href="/" class="bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold px-3.5 py-2 rounded-xl transition">
+<a href="/study-notes.html" class="bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold px-3.5 py-2 rounded-xl transition">
 <i class="fa-solid fa-arrow-left mr-1"></i> Back to Resume Maker
 </a>
 <button type="button" onclick="downloadCleanGeoPDF(this)" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold px-4 py-2 rounded-xl shadow cursor-pointer transition">
@@ -293,7 +292,7 @@ body { background: #ffffff; }
 </div>
 </main>
 <footer class="bg-slate-900 text-slate-400 text-xs py-6 text-center no-print mt-8">
-<p>© 2026 FreeCVResume.co.in Study Hub • 100% Free Exam Notes & AI Resume Builder</p>
+<p>© 2027 FreeCVResume.co.in • All Rights Reserved.</p>
 </footer>
 <script>
 function searchGeoNotes() {
@@ -306,7 +305,7 @@ cards[i].style.display = txt.includes(q) ? "block" : "none";
 }
 function downloadCleanGeoPDF(btn) {
 var oldHtml = btn.innerHTML;
-btn.innerHTML = "⏳ Generating Clean PDF...";
+btn.innerHTML = "⏳ Generating PDF...";
 var source = document.getElementById("geo-printable-area");
 if (typeof html2pdf === "undefined") {
 window.print();

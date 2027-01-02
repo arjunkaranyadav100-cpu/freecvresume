@@ -1,7 +1,7 @@
 const assert=require('node:assert/strict');
 const test=require('node:test');
 const vm=require('node:vm');
-const html=require('node:fs').readFileSync(require('node:path').join(__dirname,'../index.html'),'utf8');
+const html=require('node:fs').readFileSync(require('node:path').join(__dirname,'../study-notes.html'),'utf8');
 function setup(){
  const elements={}, calls=[], account={id:'seller'};
  const c=vm.createContext({

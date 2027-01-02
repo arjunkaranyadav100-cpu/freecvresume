@@ -59,7 +59,7 @@ test('provider failure does not expose error or retry billable request',async()=
  assert.equal(r.code,502);assert.equal(requests,1);assert.equal(h.calls.reserve,1);
 });
 test('frontend advanced OCR is consent-gated, preserves local fallback and draft',()=>{
- const html=require('fs').readFileSync(require('path').join(__dirname,'../index.html'),'utf8');
+ const html=require('fs').readFileSync(require('path').join(__dirname,'../study-notes.html'),'utf8');
  assert.match(html,/id="cloudOcrButton" disabled/);
  assert.match(html,/engine==="cloud"&&!confirm\("Send the selected PDF page images to Google Cloud Vision/);
  assert.match(html,/extractTextViaTesseractOCR\(lastLoadedPdfDoc/);

@@ -2,7 +2,7 @@ const test=require('node:test');
 const assert=require('node:assert/strict');
 const vm=require('node:vm');
 const fs=require('node:fs');
-const html=fs.readFileSync(require('node:path').join(__dirname,'../index.html'),'utf8');
+const html=fs.readFileSync(require('node:path').join(__dirname,'../study-notes.html'),'utf8');
 function harness(){
  const elements={};
  const el=id=>elements[id]||(elements[id]={value:'',checked:false,classList:{add(){},remove(){}}});
