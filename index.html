@@ -93,6 +93,12 @@ overflow: visible !important; color: #111827 !important;
 #tab-notes .study-hub-panel { border:1px solid #e2e8f0; border-radius:20px; background:#fff; box-shadow:0 8px 24px rgba(15,23,42,.05); }
 #tab-notes .main-note-card { min-width:0; border-radius:18px; }
 #tab-notes .note-cat-btn { min-height:40px; }
+#followingOnly,.follow-creator{font-size:12px;padding:9px 12px;border:1px solid #c7d2fe;border-radius:12px;background:white;color:#4338ca;font-weight:700}
+#followingOnly[aria-pressed=true],.follow-creator[aria-pressed=true]{background:#4338ca;color:white}
+#studyNotesContainer .main-note-card{overflow-wrap:anywhere}
+#studyNotesContainer .custom-uploaded-card>div:last-child>div:last-child{flex-wrap:wrap}
+#studyNotesContainer .custom-open-btn{min-width:min(145px,100%)}
+
 #tab-notes .study-step-card { min-height:112px; }
 @media(max-width:640px) {
  #tab-notes { gap:16px; }
@@ -433,7 +439,7 @@ enterkeyhint="search"
 aria-label="Search study notes by exam, subject or keyword"
 oninput="filterMainStudyNotes()"
 onkeydown="if(event.key === 'Enter') triggerManualSearch()"
-placeholder="Search any word or topic inside PDFs (e.g., Rotational Motion, Thermodynamics, Genetics, Geography, GDP, Polity)..."
+placeholder="Search titles, creators and available note text (e.g., Rotational Motion, Thermodynamics, Genetics, Geography, GDP, Polity)..."
 class="w-full bg-white text-slate-800 text-xs sm:text-sm rounded-xl pl-4 pr-10 py-3.5 shadow-md focus:outline-none"
 />
 <button
@@ -638,10 +644,17 @@ Logout
 <div class="flex flex-wrap gap-2 pt-1 text-[11px] font-bold text-slate-600"><span class="rounded-full bg-slate-100 px-3 py-1.5">📚 Exam-wise notes</span><span class="rounded-full bg-slate-100 px-3 py-1.5">🌐 Hindi & English</span><span class="rounded-full bg-slate-100 px-3 py-1.5">📱 Mobile-friendly reading</span><span class="rounded-full bg-slate-100 px-3 py-1.5">☆ Save for later</span></div>
 </div>
 
-<!-- Category Filter Buttons -->
+<div class="flex flex-wrap items-center gap-2 text-xs font-bold" id="noteDiscovery">
+<label class="inline-flex items-center gap-2 rounded-xl border bg-white px-3 py-2">Access
+<select id="noteAccess" class="bg-white py-1 text-indigo-700" onchange="filterMainStudyNotes()">
+<option value="all">Free + paid</option><option value="free">Free only</option><option value="paid">Paid only</option>
+</select></label>
+<button type="button" id="followingOnly" title="Creators followed on this device" aria-pressed="false" onclick="this.setAttribute('aria-pressed',String(this.getAttribute('aria-pressed')!=='true'));filterMainStudyNotes()">Following</button>
+<button type="button" onclick="clearNotesSearch()" class="text-indigo-700 px-2 py-2">Reset filters</button>
+</div>
 <div class="flex gap-2 overflow-x-auto pb-2">
 <button type="button" onclick="setNotesCategory('all', this)" class="note-cat-btn bg-indigo-600 text-white text-xs font-bold px-4 py-2.5 rounded-full whitespace-nowrap shadow cursor-pointer">
-All Notes
+All exams
 </button>
 <button type="button" onclick="setNotesCategory('upsc', this)" class="note-cat-btn bg-white text-slate-700 border border-slate-200 text-xs font-bold px-4 py-2.5 rounded-full whitespace-nowrap cursor-pointer">
 🏛️ UPSC CSE (IAS/IPS/State PCS)
@@ -664,12 +677,7 @@ All Notes
 <button type="button" onclick="setNotesCategory('gk-hist-pol', this)" class="note-cat-btn bg-white text-slate-700 border border-slate-200 text-xs font-bold px-4 py-2.5 rounded-full whitespace-nowrap cursor-pointer">
 ⚖️ Static GK, History & Polity
 </button>
-<button type="button" onclick="setNotesCategory('paid', this)" class="note-cat-btn bg-white text-slate-700 border border-slate-200 text-xs font-bold px-4 py-2.5 rounded-full whitespace-nowrap cursor-pointer">
-💎 Premium / Paid Notes
-</button>
-<button type="button" onclick="setNotesCategory('free', this)" class="note-cat-btn bg-white text-slate-700 border border-slate-200 text-xs font-bold px-4 py-2.5 rounded-full whitespace-nowrap cursor-pointer">
-🆓 100% Free Notes
-</button>
+
 </div>
 
 <!-- Subject & Language Quick Sub-Filters (Screenshot 3 Feature) -->
@@ -683,7 +691,7 @@ All Notes
 <button type="button" onclick="setSubFilter('biology', this)" class="sub-f-btn bg-slate-100 text-slate-700 font-bold px-3 py-1 rounded-lg cursor-pointer">🧬 Biology</button>
 <button type="button" onclick="setSubFilter('gk-gs', this)" class="sub-f-btn bg-slate-100 text-slate-700 font-bold px-3 py-1 rounded-lg cursor-pointer">🏛️ GK/GS</button>
 </div>
-<div class="flex items-center gap-1.5 text-xs">
+<div class="flex flex-wrap items-center gap-1.5 text-xs">
 <span class="font-extrabold text-slate-500 mr-1">Medium:</span>
 <button type="button" onclick="setLangFilter('all-lang', this)" class="lang-f-btn bg-indigo-600 text-white font-bold px-3 py-1 rounded-lg cursor-pointer">All</button>
 <button type="button" onclick="setLangFilter('english', this)" class="lang-f-btn bg-slate-100 text-slate-700 font-bold px-3 py-1 rounded-lg cursor-pointer">English</button>
@@ -693,13 +701,13 @@ All Notes
 
 <div class="flex flex-col sm:flex-row justify-between sm:items-center gap-2 px-1">
 <div class="flex flex-wrap items-center gap-2">
-<div id="searchStatusText" class="text-xs font-bold text-slate-600">📚 Available Study Notes (8)</div>
+<div aria-live="polite" id="searchStatusText" class="text-xs font-bold text-slate-600">📚 Available Study Notes (8)</div>
 <div class="flex flex-wrap items-center gap-2">
 <button type="button" id="savedNotesToggle" onclick="toggleSavedNotesFilter()" aria-pressed="false" class="text-[11px] font-extrabold px-3 py-2 rounded-lg border border-amber-200 bg-amber-50 text-amber-800">☆ Saved Notes (<span id="savedNotesCount">0</span>)</button>
 <button type="button" id="studentLibraryToggle" onclick="toggleStudentLibrary()" aria-expanded="false" class="text-[11px] font-extrabold px-3 py-2 rounded-lg border border-indigo-200 bg-indigo-50 text-indigo-800">📚 My Library</button>
 <label for="notesSortSelect" class="sr-only">Sort study notes</label>
 <select id="notesSortSelect" onchange="applyNotesSort()" class="text-[11px] font-bold border border-slate-200 rounded-lg bg-white text-slate-700 px-2.5 py-2">
-<option value="recommended">Recommended</option><option value="az">Title: A to Z</option><option value="free">Free first</option><option value="popular">Most viewed</option>
+<option value="recommended">Recommended</option><option value="newest">Newest uploads</option><option value="az">Title: A to Z</option><option value="free">Free first</option><option value="popular">Most viewed</option>
 </select>
 </div>
 </div>
@@ -1347,7 +1355,7 @@ Ignore the top and bottom 7% of each page during OCR (may omit content near page
   </div>
 </div>
 
-<!-- Scrollable Reader Body -->
+<details id="relatedFreeNotes" hidden class="text-xs font-bold bg-indigo-50 rounded-xl px-3 shrink-0"><summary class="py-2 cursor-pointer text-indigo-800">More free notes on this topic</summary><div id="relatedFreeList" class="overflow-y-auto" style="max-height:20vh"></div></details>
 <div class="flex-1 overflow-y-auto space-y-4 pr-1" id="readerScrollBody">
 
 
@@ -4509,7 +4517,10 @@ card.className = "main-note-card custom-uploaded-card bg-white rounded-2xl p-5 b
 card.setAttribute("data-note-id", item.id);
 card.setAttribute("data-categories", catAttr);
 card.setAttribute("data-subject", item.subject || "gk-gs");
-card.setAttribute("data-lang", (item.language || "english") + " bilingual");
+card.dataset.lang = item.language || "english";
+card.dataset.creatorId = item.creator_id || "";
+card.dataset.views = String(Math.max(0,Number(item.verified_views)||0));
+card.dataset.created = String(Date.parse(item.created_at)||0);
 card.setAttribute("data-creator", item.creator || "FreeCV Creator");
 card.setAttribute("data-price", String(item.price));
 card.setAttribute("data-keywords", allKeywords);
@@ -4550,6 +4561,17 @@ ownerManageBtnsHTML +
 
 var shareBtn = card.querySelector(".custom-share-btn");
 if (shareBtn) shareBtn.onclick = function(){ shareCreatorNote(encodeURIComponent(String(item.id))); };
+var authorRow=card.lastElementChild.firstElementChild;
+var stats=document.createElement("span");
+stats.textContent=card.dataset.lang+" · "+Number(card.dataset.views).toLocaleString("en-IN")+" verified views";
+authorRow.appendChild(stats);
+if(item.creator_id && !isOwner){
+  var follow=document.createElement("button");
+  follow.type="button"; follow.className="follow-creator";
+  follow.title="Follow this creator on this device";
+  follow.onclick=function(){toggleCreatorFollow(item.creator_id);};
+  authorRow.appendChild(follow);
+}
 var reportBtn = card.querySelector(".custom-report-btn");
 if(reportBtn) reportBtn.onclick = function(){ reportStudyNote(item.id,item.title); };
 var btn = card.querySelector(".custom-open-btn");
@@ -4927,6 +4949,7 @@ readerZoomPercent = 100;
 updateReaderZoom();
 var pageJumpInput = document.getElementById("readerPageJump"); if (pageJumpInput) pageJumpInput.value = "1";
 activeReaderNote = note;
+showRelatedFreeNotes(note);
 
 // Paid-note access is never trusted from localStorage or a browser-side purchased flag.
 // Confirm the entitlement with the server before loading/rendering the original PDF.
@@ -5122,6 +5145,8 @@ var id=String(noteId||"");
 var custom=getCustomNotesList();
 for(var i=0;i<custom.length;i++){if(String(custom[i].id)===id)return custom[i];}
 if(typeof builtinNotesData!=="undefined" && builtinNotesData[id]) return builtinNotesData[id];
+var card=Array.from(document.querySelectorAll("#studyNotesContainer .main-note-card")).find(function(c){return c.dataset.noteId===id;});
+if(card && studyPageForCard(card))return {id:id,title:card.querySelector("h3").textContent.trim(),page:studyPageForCard(card)};
 return null;
 }
 function createStudentLibraryRow(container,note,meta,actionLabel,onOpen,onRemove) {
@@ -5159,11 +5184,11 @@ if(group.type==="history")meta="Opened "+new Date(item.entry.openedAt||Date.now(
 if(group.type==="bookmark")meta="Saved for later";
 createStudentLibraryRow(box,item.note,meta,"Open",function(){
 var id=String(item.note.id);
+if(item.note.page){location.assign(item.note.page);return;}
 if(id.indexOf("custom-note")===0)openCustomNoteReader(id);else openBuiltinNoteReader(id);
 },group.type==="bookmark"?function(){
 var latest=getReaderBookmarks().filter(function(x){return String(x)!==id;});
-try{localStorage.setItem("fcv_reader_bookmarks_v1",JSON.stringify(latest));}catch(e){}
-renderStudentLibrary();
+saveStudyNoteIds(latest);filterMainStudyNotes();renderStudentLibrary();
 }:null);
 });
 });
@@ -5190,7 +5215,7 @@ var map=getReaderProgressMap(); map[noteId]={percent:Math.max(0,Math.min(100,Mat
 try { localStorage.setItem("fcv_reader_progress_v1",JSON.stringify(map)); } catch(e) {}
 }
 function getReaderBookmarks() {
-try { var x=JSON.parse(localStorage.getItem("fcv_reader_bookmarks_v1")||"[]"); return Array.isArray(x)?x:[]; } catch(e) { return []; }
+return getSavedStudyNoteIds();
 }
 function updateReaderBookmarkButton() {
 var btn=document.getElementById("readerBookmarkBtn"); if(!btn || !activeReaderNote) return;
@@ -5202,7 +5227,7 @@ function toggleReaderBookmark() {
 if(!activeReaderNote) return;
 var id=String(activeReaderNote.id), list=getReaderBookmarks(), i=list.indexOf(id);
 if(i===-1) list.unshift(id); else list.splice(i,1);
-try { localStorage.setItem("fcv_reader_bookmarks_v1",JSON.stringify(list)); } catch(e) {}
+saveStudyNoteIds(list);filterMainStudyNotes();
 updateReaderBookmarkButton();
 var libraryPanel=document.getElementById("studentLibraryPanel"); if(libraryPanel && !libraryPanel.classList.contains("hidden")) renderStudentLibrary();
 }
@@ -5537,14 +5562,11 @@ filterMainStudyNotes();
 var savedNotesOnly = false;
 
 function getSavedStudyNoteIds() {
-try {
-var ids = JSON.parse(localStorage.getItem("fcv_saved_study_notes_v1") || "[]");
-return Array.isArray(ids) ? ids : [];
-} catch (e) { return []; }
+return Array.from(new Set(readStudyIds("fcv_saved_study_notes_v1").concat(readStudyIds("fcv_reader_bookmarks_v1"))));
 }
 
 function saveStudyNoteIds(ids) {
-try { localStorage.setItem("fcv_saved_study_notes_v1", JSON.stringify(ids)); } catch (e) {}
+try { localStorage.setItem("fcv_saved_study_notes_v1", JSON.stringify(ids)); localStorage.removeItem("fcv_reader_bookmarks_v1"); } catch (e) {}
 }
 
 function refreshSavedStudyNoteButtons() {
@@ -5573,6 +5595,7 @@ if (index === -1) ids.unshift(noteId); else ids.splice(index, 1);
 saveStudyNoteIds(ids);
 refreshSavedStudyNoteButtons();
 filterMainStudyNotes();
+renderStudentLibrary();
 }
 
 function toggleSavedNotesFilter() {
@@ -5593,16 +5616,17 @@ if (mode === "recommended") {
 cards.sort(function(a,b) { return parseInt(a.getAttribute("data-original-order") || "0",10) - parseInt(b.getAttribute("data-original-order") || "0",10); });
 } else if (mode === "az") {
 cards.sort(function(a,b) {
-var at = (a.querySelector("h3") ? a.querySelector("h3").innerText : "").toLowerCase();
-var bt = (b.querySelector("h3") ? b.querySelector("h3").innerText : "").toLowerCase();
+var at = (a.querySelector("h3") ? a.querySelector("h3").textContent : "").toLowerCase();
+var bt = (b.querySelector("h3") ? b.querySelector("h3").textContent : "").toLowerCase();
 return at.localeCompare(bt);
 });
 } else if (mode === "free") {
 cards.sort(function(a,b) { return (parseFloat(a.getAttribute("data-price") || "0") - parseFloat(b.getAttribute("data-price") || "0")); });
+} else if (mode==="newest"){
+cards.sort(function(a,b){return (Number(b.dataset.created)||0)-(Number(a.dataset.created)||0);});
 } else if (mode === "popular") {
 cards.sort(function(a,b) {
-var av = parseInt((a.innerText.match(/([0-9,]+)\s*Views/i) || [,"0"])[1].replace(/,/g,""),10);
-var bv = parseInt((b.innerText.match(/([0-9,]+)\s*Views/i) || [,"0"])[1].replace(/,/g,""),10);
+var av=Number(a.dataset.views)||0, bv=Number(b.dataset.views)||0;
 return bv-av;
 });
 }
@@ -5616,7 +5640,7 @@ var card = cards[i];
 var noteId = card.getAttribute("data-note-id");
 if (!noteId) {
 var titleEl = card.querySelector("h3");
-noteId = "study-" + String(titleEl ? titleEl.innerText : "note").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,70);
+noteId = "study-" + String(titleEl ? titleEl.textContent : "note").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,70);
 card.setAttribute("data-note-id", noteId);
 }
 if (!card.hasAttribute("data-original-order")) card.setAttribute("data-original-order", String(i));
@@ -5639,21 +5663,69 @@ if (!field) return;
 field.focus();
 if (field.scrollIntoView) field.scrollIntoView({behavior:"smooth",block:"center"});
 }
-function clearNotesSearch() {
-var qInput = document.getElementById("mainNotesSearch");
-if (qInput) { qInput.value = ""; qInput.focus(); }
-currentActiveSub = "all-sub";
-currentActiveLang = "all-lang";
-currentActiveCategory = "all";
-var catBtns = document.querySelectorAll(".note-cat-btn");
-for (var ci=0;ci<catBtns.length;ci++) {
-catBtns[ci].className = "note-cat-btn bg-white text-slate-700 border border-slate-200 text-xs font-bold px-4 py-2.5 rounded-full whitespace-nowrap cursor-pointer";
+function readStudyIds(key) {
+  try {
+    var list=JSON.parse(localStorage.getItem(key)||"[]");
+    return Array.isArray(list)?list.filter(function(id){return typeof id==="string" && id.length>0;}):[];
+  } catch(e){return [];}
 }
-if (catBtns.length) catBtns[0].className = "note-cat-btn bg-indigo-600 text-white text-xs font-bold px-4 py-2.5 rounded-full whitespace-nowrap shadow cursor-pointer";
-filterMainStudyNotes();
+function followedCreators(){
+  return readStudyIds("fcv_following_v1_"+((getActiveCreatorAccount()||{}).id||"guest"));
 }
+function toggleCreatorFollow(id){
+  var next=new Set(followedCreators());
+  if(next.has(id))next.delete(id);else next.add(id);
+  try{
+    localStorage.setItem("fcv_following_v1_"+((getActiveCreatorAccount()||{}).id||"guest"),JSON.stringify(Array.from(next)));
+  }catch(e){alert("Allow browser storage to follow creators.");return;}
+  filterMainStudyNotes();
+}
+function studyPageForCard(card){
+  var link=card.querySelector('a[href$="-notes.html"]');
+  var path=link && link.getAttribute("href");
+  return path && /^[a-z-]+-notes\.html$/.test(path)?path:"";
+}
+function showRelatedFreeNotes(note){
+  var panel=document.getElementById("relatedFreeNotes");
+  if(!panel)return;
+  panel.open=false;
+  panel.hidden=true;
+  var list=document.getElementById("relatedFreeList");
+  list.replaceChildren();
+  var cards=Array.from(document.querySelectorAll("#studyNotesContainer .main-note-card"));
+  var source=cards.find(function(c){return c.dataset.noteId===String(note.id);});
+  if(!source || source.dataset.price!=="0")return;
+  function overlaps(card,key){
+    return (source.dataset[key]||"").split(/\s+/).some(function(t){
+      return t && !["all","free","paid"].includes(t) && hasStudyFilterToken(card.dataset[key],t);
+    });
+  }
+  cards.filter(function(c){return c!==source && c.dataset.price==="0" && c.dataset.noteId;})
+    .map(function(c){
+      var score=(overlaps(c,"categories")?4:0)+(overlaps(c,"subject")?2:0);
+      return {card:c,score:score?score+Number(overlaps(c,"lang")):0};
+    }).filter(function(x){return x.score>0;}).sort(function(a,b){return b.score-a.score;})
+    .slice(0,3).forEach(function(x){
+      var card=x.card, id=card.dataset.noteId, path=studyPageForCard(card);
+      var link=document.createElement(path?"a":"button");
+      link.textContent=card.querySelector("h3").textContent.trim();
+      link.className="block w-full text-left py-2 border-t text-indigo-700";
+      if(path)link.href=path;
+      else{
+        link.type="button";
+        link.onclick=function(){
+          closeOnPageReader();
+          if(card.classList.contains("custom-uploaded-card"))openCustomNoteReader(id);
+          else openBuiltinNoteReader(id);
+        };
+      }
+      list.appendChild(link);
+    });
+  panel.hidden=!list.childElementCount;
+}
+
 function normalizeStudySearchText(value) {
-return String(value||"").toLocaleLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^\p{L}\p{N}]+/gu," ").trim();
+return String(value||"").toLocaleLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^\p{L}\p{M}\p{N}]+/gu," ").trim();
 }
 function hasStudyFilterToken(value, token) {
 return String(value||"").toLowerCase().split(/\s+/).filter(Boolean).indexOf(String(token||"").toLowerCase())!==-1;
@@ -5667,6 +5739,11 @@ if (clearBtn) clearBtn.style.display = query.length > 0 ? "block" : "none";
 var cards = document.querySelectorAll("#studyNotesContainer .main-note-card");
 var visibleCount = 0;
 var savedIds = savedNotesOnly ? getSavedStudyNoteIds() : [];
+var access=document.getElementById("noteAccess").value;
+var follows=new Set(followedCreators()), feed=document.getElementById("followingOnly");
+var following=feed.getAttribute("aria-pressed")==="true";
+feed.textContent="Following ("+follows.size+")";
+
 for (var i = 0; i < cards.length; i++) {
 var c = cards[i];
 var cats = c.getAttribute("data-categories") || "all";
@@ -5675,16 +5752,26 @@ var langs = c.getAttribute("data-lang") || "all-lang";
 var kw = c.getAttribute("data-keywords") || "";
 var noteId = c.getAttribute("data-note-id") || "";
 var fullNoteBody = (builtinNotesData[noteId] && builtinNotesData[noteId].content) ? builtinNotesData[noteId].content : "";
-var searchable = normalizeStudySearchText([kw,c.innerText,fullNoteBody,c.getAttribute("data-creator"),c.getAttribute("data-price")].join(" "));
+var searchable = normalizeStudySearchText([kw,c.querySelector("h3")?.textContent,c.querySelector("p")?.textContent,langs,cats,fullNoteBody,c.getAttribute("data-creator"),c.getAttribute("data-price")].join(" "));
 var catMatch = currentActiveCategory === "all" || hasStudyFilterToken(cats,currentActiveCategory);
 var subMatch = currentActiveSub === "all-sub" || hasStudyFilterToken(subs,currentActiveSub);
 var langMatch = currentActiveLang === "all-lang" || hasStudyFilterToken(langs,currentActiveLang);
+langMatch=langMatch || hasStudyFilterToken(langs,"bilingual");
+var followed=follows.has(c.dataset.creatorId);
+var follow=c.querySelector(".follow-creator");
+if(follow){
+  follow.textContent=followed?"Following ✓":"+ Follow";
+  follow.setAttribute("aria-pressed",String(followed));
+  follow.setAttribute("aria-label",(followed?"Unfollow ":"Follow ")+c.dataset.creator+" on this device");
+}
+var accessMatch=access==="all" || (access==="free"?c.dataset.price==="0":Number(c.dataset.price)>0);
+
 var savedMatch = !savedNotesOnly || savedIds.indexOf(noteId) !== -1;
 var queryMatch = true;
 for (var w = 0; w < terms.length; w++) {
 if (searchable.indexOf(terms[w]) === -1) { queryMatch = false; break; }
 }
-if (catMatch && subMatch && langMatch && queryMatch && savedMatch) {
+if (accessMatch && (!following || followed) && catMatch && subMatch && langMatch && queryMatch && savedMatch) {
 c.style.display = "flex"; visibleCount++;
 } else { c.style.display = "none"; }
 }
@@ -5692,6 +5779,8 @@ var st = document.getElementById("searchStatusText");
 if (st) st.innerText = "📚 Available Study Notes (" + visibleCount + ")";
 var noBox = document.getElementById("noNotesFoundBox");
 if (noBox) noBox.style.display = visibleCount === 0 ? "block" : "none";
+if(noBox)noBox.querySelector("p").textContent=following && !follows.size?"Choose + Follow on a creator’s note to see their uploads here on this device.":"No notes match these filters.";
+
 enhanceStudyNoteCards();
 applyNotesSort();
 }
@@ -5709,6 +5798,14 @@ currentActiveSub = "all-sub";
 currentActiveLang = "all-lang";
 currentActiveCategory = "all";
 savedNotesOnly = false;
+document.getElementById("noteAccess").value="all";
+document.getElementById("followingOnly").setAttribute("aria-pressed","false");
+document.getElementById("notesSortSelect").value="recommended";
+document.querySelectorAll(".sub-f-btn,.lang-f-btn").forEach(function(btn){
+  var sub=btn.classList.contains("sub-f-btn");
+  var first=btn===document.querySelector(sub?".sub-f-btn":".lang-f-btn");
+  btn.className=(sub?"sub-f-btn ":"lang-f-btn ")+(first?(sub?"bg-slate-800 text-white":"bg-indigo-600 text-white"):"bg-slate-100 text-slate-700")+" font-bold px-3 py-1 rounded-lg cursor-pointer";
+});
 var catBtns = document.querySelectorAll(".note-cat-btn");
 for (var ci=0;ci<catBtns.length;ci++) {
 catBtns[ci].className = "note-cat-btn bg-white text-slate-700 border border-slate-200 text-xs font-bold px-4 py-2.5 rounded-full whitespace-nowrap cursor-pointer";
@@ -5721,8 +5818,7 @@ filterMainStudyNotes();
 function quickSearchTopic(topic) {
 var qInput = document.getElementById("mainNotesSearch");
 if (qInput) { qInput.value = topic; qInput.focus(); }
-currentActiveCategory = "all";
-filterMainStudyNotes();
+setNotesCategory("all",document.querySelector(".note-cat-btn"));
 var container = document.getElementById("studyNotesContainer");
 if (container) container.scrollIntoView({behavior:"smooth",block:"start"});
 }
@@ -6435,6 +6531,7 @@ if (googleParams.has("google_error")) {
   history.replaceState({}, "", googleDestination(googleParams.get("shared_note_id"),false));
 }
 var requestedTab = new URLSearchParams(window.location.search).get("tab");
+if(requestedTab==="notes" && new URLSearchParams(location.search).get("access")==="free")document.getElementById("noteAccess").value="free";
 if (["resume", "notes", "typing", "resizer"].indexOf(requestedTab) !== -1) switchTab(requestedTab);
 renderTypingHistory();
 enhanceStudyNoteCards();
