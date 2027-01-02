@@ -182,6 +182,7 @@ overflow: visible !important; color: #111827 !important;
   <div class="rounded-3xl bg-indigo-950 text-white p-5 sm:p-7 flex flex-wrap gap-4 justify-between items-center">
     <div><p class="text-xs font-bold uppercase tracking-widest text-indigo-200">FreeCVResume · Exam updates</p>
     <h2 id="resultsTitle" class="font-black text-2xl sm:text-3xl mt-2">Sarkari Result</h2>
+    <a href="/sarkari-result" class="inline-block underline font-bold py-2">Exam directory · सभी सूचनाएँ →</a>
     <p class="text-sm mt-2 text-indigo-100" lang="hi">भर्ती, परीक्षा, एडमिट कार्ड और रिज़ल्ट की सूचनाएँ</p></div>
     <a class="inline-flex rounded-xl bg-white text-indigo-900 px-4 py-3 font-bold text-sm" href="https://www.sarkariresult.com/" target="_blank" rel="noopener noreferrer">Open SarkariResult.com ↗</a>
   </div>
@@ -1578,7 +1579,14 @@ function renderExams(more){
     var a=uiEl("a",undefined,"block p-4 rounded-2xl bg-white border hover:border-indigo-400 space-y-2 break-words");
     a.href=x.url;a.target="_blank";a.rel="noopener noreferrer";
     a.append(uiEl("span",x.source+"  ·  "+x.category+" ↗","text-xs font-bold text-indigo-700"),uiEl("h3",x.title,"font-bold leading-relaxed text-slate-900 text-sm"));
-    items.append(a);
+    var box=uiEl("div",undefined,"space-y-1");
+    box.append(a);
+    if(x.slug){
+      var link=uiEl("a","Details & share · जानकारी देखें →","block px-4 py-2 text-sm font-semibold text-indigo-700 underline");
+      link.href="/exam-updates/"+encodeURIComponent(x.slug);
+      box.append(link);
+    }
+    items.append(box);
   });
   examNode("examMore").hidden=rows.length<=examLimit;
   examNode("examStatus").textContent=examMessage+(exams.length&&!rows.length?" No matches. Change the filters or search.":"");

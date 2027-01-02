@@ -266,6 +266,7 @@ async function loadMarketplaceHistory(user, mode) {
 }
 
 module.exports = async function handler(req, res) {
+  if (["GET","HEAD"].includes(req.method) && req.query?.examPage) return require("../_lib/exam-pages").handler(req,res);
   if (req.method === "GET" && req.query?.examUpdates === "1") return require("../_lib/exam-updates").handler(req,res);
   if (req.method === "PATCH") return editPublishedFreeNote(req,res);
   if (req.method !== "GET") return json(res, 405, { error: "Method not allowed" });

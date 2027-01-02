@@ -1,6 +1,9 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "rewrites": [
+    { "source": "/sarkari-result", "destination": "/api/payments/entitlement?examPage=hub" },
+    { "source": "/exam-sitemap.xml", "destination": "/api/payments/entitlement?examPage=xml" },
+    { "source": "/exam-updates/:slug", "destination": "/api/payments/entitlement?examPage=detail&slug=:slug" },
     { "source": "/api/exam-updates", "destination": "/api/payments/entitlement?examUpdates=1" },
     { "source": "/api/ocr", "destination": "/api/payments/create-upload?kind=ocr" },
     { "source": "/study-notes", "destination": "/api/payments/entitlement?directory=1" },

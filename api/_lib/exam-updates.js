@@ -75,10 +75,10 @@ async function load(source,request){
 let cache,inFlight;
 async function updates(){
   if(cache && Date.now()-cache.checked<5*60*1000)return cache;
-  if(!inFlight)inFlight=Promise.all(sources.map(s=>load(s,fetch).catch(()=>[]))).then(groups=>{
+  if(!inFlight)inFlight=Promise.all(sources.map(s=>load(s,fetch).catch(()=>[]))).then(async groups=>{
     const items=[];
     for(let i=0;i<Math.max(...groups.map(g=>g.length));i++)for(const g of groups)if(g[i])items.push(g[i]);
-    return cache={checked:Date.now(),items,fullView:groups[0].embeddable===true && groups[0].length>0};
+    return cache={checked:Date.now(),items:await require("./exam-archive").archive(items),fullView:groups[0].embeddable===true && groups[0].length>0};
   }).finally(()=>{inFlight=null;});
   return inFlight;
 }
@@ -87,4 +87,4 @@ async function handler(req,res){
   res.setHeader("X-Content-Type-Options","nosniff");
   return res.status(200).json(await updates());
 }
-module.exports={handler,extract,safeURL,sources,load};
+module.exports={updates,handler,extract,safeURL,sources,load};

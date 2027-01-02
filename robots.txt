@@ -3,3 +3,4 @@ Allow: /
 Disallow: /api/
 Sitemap: https://www.freecvresume.co.in/sitemap.xml
 Sitemap: https://www.freecvresume.co.in/note-sitemap.xml
+Sitemap: https://www.freecvresume.co.in/exam-sitemap.xml
